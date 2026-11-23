@@ -135,8 +135,13 @@ export function classifyConversationMode(query) {
   const t = String(query || '').toLowerCase().trim();
   if (!t) return null;
 
-  // preference_gap — personal facts / employers not evidenced in the portfolio
-  if (/\b(relocat\w*|salary|compensation|pay expectation|phd research|aws certification|your aws cert)\b/i.test(t)) {
+  // preference_gap — personal facts / employers not evidenced in the portfolio.
+  // A named project that happens to contain "salary" is that project's
+  // record, not the visitor asking for personal compensation.
+  if (/\b(relocat\w*|phd research|aws certification|your aws cert)\b/i.test(t)) {
+    return 'preference_gap';
+  }
+  if (!findExplicitProjects(query).length && /\b(salary|compensation|pay expectation)\b/i.test(t)) {
     return 'preference_gap';
   }
   if (EMPLOYMENT_CLAIM_RE.test(t) && EMPLOYER_RE.test(t) && !/\b(interview|impress|which project|project for|faang-style)\b/i.test(t)) {

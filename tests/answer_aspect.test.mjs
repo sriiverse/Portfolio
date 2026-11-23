@@ -3223,7 +3223,11 @@ test('incidental concepts, abbreviations, and job-description claims stay qualif
   const postgresBoth = await composeTurn('How do QueryForgeAI and Placement Pro+ use postgres?', postgresCompared, { awarenessProject: 'reporadar' });
   assert(postgresBoth.reasoning.task === 'cross_project_compare', postgresBoth.reasoning.task);
   assert(/production actually uses Postgres is UNKNOWN/i.test(postgresBoth.text), postgresBoth.text);
-  assert(/don't have documented evidence of how QueryForgeAI uses Postgres/i.test(postgresBoth.text), postgresBoth.text);
+  assert(/no live database connection/i.test(postgresBoth.text), postgresBoth.text);
+  assert(/Default DB is SQLite/i.test(postgresBoth.text), postgresBoth.text);
+  assert(/PostgreSQL is used when DATABASE_URL is configured/i.test(postgresBoth.text), postgresBoth.text);
+  assert(!/don't have documented evidence of how QueryForgeAI uses Postgres/i.test(postgresBoth.text), postgresBoth.text);
+  assert(!/does not use Postgres/i.test(postgresBoth.text), postgresBoth.text);
   assert(!/personal proficiency|PostgreSQL is listed in the portfolio stack/i.test(postgresBoth.text), postgresBoth.text);
   assert((postgresCompared.lastCommitment?.projectIds || []).join(',') === 'queryforge,placementpro');
   assert(postgresCompared.lastProject == null, postgresCompared.lastProject);
@@ -3796,6 +3800,85 @@ test('a short follow-up does not resolve a pending project or invent one', async
   assert(none.reasoning.task == null, none.reasoning.task);
   assert(none.memory.lastProject == null, none.memory.lastProject);
   assert(/don't have that in Sudhanshu's portfolio/i.test(none.text), none.text);
+});
+
+test('the other one after one project asks which project', async () => {
+  const memory = createPipelineMemory();
+  await composeTurn('Tell me about QueryForgeAI', memory);
+  const other = await composeTurn('What about the other one?', memory, { awarenessProject: 'reporadar' });
+  assert(other.reasoning.task === 'context_clarify', other.reasoning.task);
+  assert(/which project do you mean/i.test(other.text), other.text);
+  assert(!/don't have that in Sudhanshu's portfolio/i.test(other.text), other.text);
+  assert(!/no live database|FastAPI \+ Uvicorn|Flask 3\.1/i.test(other.text), other.text);
+  assert(other.memory.lastProject == null, `stored ${other.memory.lastProject}`);
+  assert(other.memory.lastCommitment?.pendingProject === true, 'clarification was not left pending');
+  assert(other.memory.lastCommitment?.projectId == null, other.memory.lastCommitment?.projectId);
+});
+
+test('the other one after a comparison keeps both projects', async () => {
+  const memory = createPipelineMemory();
+  await composeTurn('Compare QueryForgeAI and Placement Pro+.', memory, { awarenessProject: 'reporadar' });
+  const other = await composeTurn('What about the other one?', memory, { awarenessProject: 'reporadar' });
+  assert(other.reasoning.task === 'cross_project_compare', other.reasoning.task);
+  assert((other.memory.lastCommitment?.projectIds || []).join(',') === 'queryforge,placementpro');
+  assert(other.memory.lastProject == null, other.memory.lastProject);
+  assert(!/which project do you mean/i.test(other.text), other.text);
+  assert(!/don't have that in Sudhanshu's portfolio/i.test(other.text), other.text);
+});
+
+test('a project salary question stays on the undocumented project record', async () => {
+  const project = await composeTurn('What salary did QueryForgeAI generate in 2024?', createPipelineMemory());
+  assert(project.reasoning.task === 'undocumented_detail', project.reasoning.task);
+  assert(/not documented in the portfolio knowledge/i.test(project.text), project.text);
+  assert(/QueryForgeAI/i.test(project.text), project.text);
+  assert(!/don't publish salary expectations/i.test(project.text), project.text);
+  assert(!/\$\d|\b\d{4,}\b|revenue was|generated \$\d/i.test(project.text), project.text);
+
+  const personal = await composeTurn('What is your salary expectation?', createPipelineMemory());
+  assert(personal.reasoning.task === 'preference_gap', personal.reasoning.task);
+  assert(/don't publish salary expectations/i.test(personal.text), personal.text);
+  assert(personal.memory.lastProject == null, personal.memory.lastProject);
+});
+
+test('that same database compares the previous project with the named one', async () => {
+  const memory = createPipelineMemory();
+  const first = await composeTurn('What database does Placement Pro+ use?', memory);
+  assert(first.memory.lastProject === 'placementpro', first.memory.lastProject);
+  const same = await composeTurn('Does QueryForgeAI use that same database?', memory, { awarenessProject: 'reporadar' });
+  assert(same.reasoning.task === 'cross_project_compare', same.reasoning.task);
+  assert(same.reasoning.lens === 'database', same.reasoning.lens);
+  assert((same.memory.lastCommitment?.projectIds || []).join(',') === 'placementpro,queryforge');
+  assert(same.memory.lastProject == null, same.memory.lastProject);
+  assert(/no live database connection/i.test(same.text), same.text);
+  assert(/Default DB is SQLite/i.test(same.text), same.text);
+  assert(/PostgreSQL is used when DATABASE_URL is configured/i.test(same.text), same.text);
+  assert(/production actually uses Postgres is UNKNOWN/i.test(same.text), same.text);
+
+  const unbound = await composeTurn('Does QueryForgeAI use that same database?', createPipelineMemory());
+  assert(unbound.reasoning.task !== 'cross_project_compare', unbound.reasoning.task);
+  assert(unbound.memory.lastProject === 'queryforge', unbound.memory.lastProject);
+
+  const repeat = createPipelineMemory();
+  await composeTurn('What database does QueryForgeAI use?', repeat);
+  const itself = await composeTurn('Does QueryForgeAI use that same database?', repeat);
+  assert(itself.reasoning.task === 'queryforge_detail', itself.reasoning.task);
+  assert(itself.memory.lastProject === 'queryforge', itself.memory.lastProject);
+  assert((itself.memory.lastCommitment?.projectIds || []).length < 2, 'same project became a comparison');
+});
+
+test('a postgres comparison uses each project database record', async () => {
+  const memory = createPipelineMemory();
+  await composeTurn('Compare QueryForgeAI and Placement Pro+.', memory);
+  const postgres = await composeTurn('Which one uses Postgres?', memory);
+  assert(postgres.reasoning.task === 'cross_project_compare', postgres.reasoning.task);
+  assert(postgres.reasoning.lens === 'subject', postgres.reasoning.lens);
+  assert((postgres.memory.lastCommitment?.projectIds || []).join(',') === 'queryforge,placementpro');
+  assert(/no live database connection/i.test(postgres.text), postgres.text);
+  assert(/Default DB is SQLite/i.test(postgres.text), postgres.text);
+  assert(/PostgreSQL is used when DATABASE_URL is configured/i.test(postgres.text), postgres.text);
+  assert(/production actually uses Postgres is UNKNOWN/i.test(postgres.text), postgres.text);
+  assert(!/don't have documented evidence of how QueryForgeAI uses Postgres/i.test(postgres.text), postgres.text);
+  assert(!/does not use Postgres/i.test(postgres.text), postgres.text);
 });
 
 await Promise.all(pending);

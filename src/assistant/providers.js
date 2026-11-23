@@ -1028,7 +1028,7 @@ const LocalProvider = {
       ...(intelligenceIntent ? { _portfolioIntelligence: intelligenceIntent } : {}),
       ...(reasoningMeta ? { _reasoningStrategy: reasoningMeta } : {}),
     });
-    if (taskAvoidsProjectSelection(classification?.task)) {
+    if (taskAvoidsProjectSelection(classification?.task) || classification?.releaseProject === true) {
       delete payload.project;
     }
 
@@ -1050,6 +1050,7 @@ const LocalProvider = {
         memory.bindConversationState({
           projectId: null,
           mode: task,
+          clearProject: classification?.releaseProject === true,
           commitment: {
             projectId: null,
             name: null,
