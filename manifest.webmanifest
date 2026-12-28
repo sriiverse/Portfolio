@@ -1,0 +1,17 @@
+{
+  "name": "SRIIVERSEAI",
+  "short_name": "SRIIVERSEAI",
+  "description": "Portfolio of Sudhanshu Sinha, Python backend engineer and applied AI developer.",
+  "start_url": "./",
+  "display": "browser",
+  "background_color": "#13110f",
+  "theme_color": "#13110f",
+  "lang": "en",
+  "icons": [
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

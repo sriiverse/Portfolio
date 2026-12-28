@@ -1,8 +1,4 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- SITE_ORIGIN is unverified. The production-equivalent server emits absolute URLs only when SITE_ORIGIN is a verified https origin. -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>https://sriiverseai.dev/</loc>
-    <changefreq>monthly</changefreq>
-    <priority>1.0</priority>
-  </url>
 </urlset>

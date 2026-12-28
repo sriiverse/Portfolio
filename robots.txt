@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://sriiverseai.dev/sitemap.xml
+# Add a Sitemap line only after SITE_ORIGIN is a verified production domain.
