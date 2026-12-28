@@ -50,6 +50,7 @@ There is no resume PDF in this repository. The assistant will not start a downlo
 
 ```bash
 node --test tests/production_readiness.test.mjs
+node --test tests/vercel_deploy.test.mjs
 node --test tests/answer_aspect.test.mjs
 node --test tests/digital_brain_engine.test.mjs
 node --test tests/*.test.mjs
@@ -71,8 +72,11 @@ src/workbench/             Desk, book, plates, colours
 src/assistant/             Client assistant
 assets/workbench/          Desk and book artwork
 scripts/serve.mjs          Production-equivalent static server
+scripts/vercel-static.mjs  Allowlisted Vercel static build
 scripts/prepare-workbench-art.mjs
                            Offline workshop plate bake
+vercel.json                Vercel build, output directory, and headers
+.vercelignore              Extra exclusion of private and backend paths
 server/                    Digital Brain API, not part of the static site
 tests/                     Regression suites
 docs/                      Historical assistant and design notes
@@ -97,11 +101,28 @@ Most public copy lives in `src/content.js`.
 
 ## Hosting
 
-There is no Vercel, Netlify, or GitHub Pages config in this repository. Those files were not invented.
+Vercel Git deployments use `vercel.json`:
 
-- Frontend: static host that can publish an allowlist, send security headers, and map unknown paths to `404.html`
+- Build command: `node scripts/vercel-static.mjs`
+- Output directory: `dist`
+- Framework preset: Other
+
+The build copies an explicit public-file allowlist into a clean `dist/` directory. Vercel serves only that output. `.vercelignore` is extra defense; it is not the public-file boundary.
+
+Preview builds set `VERCEL_ENV=preview`. That build writes `Disallow: /` in `robots.txt` and `noindex, nofollow` in the copied HTML. Production builds keep the committed crawlable robots directives. Vercel Authentication continues to protect Preview URLs.
+
+The static site does not need Digital Brain environment variables. The homepage assistant uses the local provider.
+
+```bash
+node scripts/vercel-static.mjs
+# writes the production-like public output to dist/
+```
+
+- Frontend: Vercel static hosting of `dist/`, with the security headers in `vercel.json` and `404.html` for unknown paths
 - Backend: optional separate Node host for `server/`, documented in `server/RENDER_DEPLOYMENT_GUIDE.md`
 - Private reports, tests, prototypes, server source, and env files must stay off the public host
+
+Do not invent `SITE_ORIGIN`. Leave it empty until the live https domain is confirmed.
 
 See `private/DEPLOYMENT_CHECKLIST.md` and `private/ROLLBACK_GUIDE.md`.
 

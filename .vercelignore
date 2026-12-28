@@ -1,0 +1,17 @@
+# Defense in depth. Vercel serves only the allowlisted dist/ output.
+private
+server
+tests
+docs
+prototypes
+.env
+.env.*
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.pem
+*.key
+credentials.json
+.cursor
+serve.ps1
