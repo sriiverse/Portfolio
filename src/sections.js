@@ -1,232 +1,196 @@
 /**
- * sections.js — Builds dynamic sections from content.js.
- * Projects, tech orbs, architecture, timeline, stats.
+ * sections.js — Builds the reading surfaces from content.js.
  */
 import { PROJECTS, STACK, ARCHITECTURE, JOURNEY, STATS } from './content.js';
+import { safeHref as allowHref } from './safeUrl.js';
 
 const d = document;
 
-/* ============================================================
-   PROJECTS
-   ============================================================ */
-function buildMockup(theme, accent, accent2) {
-  if (theme === 'database') {
-    return `
-      <div class="mock-db" data-parallax="0.1">
-        <div class="mock-db__bar">
-          <i></i>
-          <span class="mock-db__sql"><b>SELECT</b> * <b>FROM</b> orders <b>WHERE</b> status = 'pending' <b>ORDER BY</b> created_at <b>DESC</b>;</span>
-        </div>
-        <div class="mock-db__cubes">
-          <div class="mock-cube" style="--accent:${accent}">users</div>
-          <div class="mock-cube" style="--accent:${accent2}">orders</div>
-          <div class="mock-cube" style="--accent:${accent}">products</div>
-          <div class="mock-cube" style="--accent:${accent2}">payments</div>
-        </div>
-        <div class="mock-db__graph">
-          ${Array.from({ length: 18 }).map((_, i) => {
-            const h = 25 + Math.abs(Math.sin(i * 0.9)) * 70;
-            return `<span style="height:${h}%; animation-delay:${i * 0.08}s; --accent:${accent}"></span>`;
-          }).join('')}
-        </div>
-      </div>`;
-  }
-  if (theme === 'career') {
-    return `
-      <div class="mock-career" data-parallax="0.1">
-        <div class="mock-career__term">
-          <div><span class="prompt">root@placement-os:~#</span> <b>./analyze_resume.sh</b> --target SDE</div>
-          <div><span>&gt;</span> parsing resume… <b>done</b></div>
-          <div><span>&gt;</span> detected skills: <span>Python, React, SQL, REST</span></div>
-          <div><span>&gt;</span> gaps found: <b>System Design, DSA</b></div>
-          <div><span class="prompt">&gt;</span> generating roadmap… <b>ready ✓</b></div>
-        </div>
-        <div class="mock-career__roadmap">
-          <div class="mock-career__step done" style="--accent:${accent}"><i>Resume</i></div>
-          <div class="mock-career__step done" style="--accent:${accent}"><i>Gap</i></div>
-          <div class="mock-career__step" style="--accent:${accent2}"><i>DSA</i></div>
-          <div class="mock-career__step" style="--accent:${accent2}"><i>System</i></div>
-          <div class="mock-career__step" style="--accent:${accent2}"><i>Mock</i></div>
-          <div class="mock-career__step" style="--accent:${accent2}"><i>Placed</i></div>
-        </div>
-      </div>`;
-  }
-  // network
-  const nodes = [
-    { x: 320, y: 150, core: true, r: 22 },                 // repo core
-    { x: 140, y: 70,  r: 12 },  { x: 500, y: 70,  r: 12 },
-    { x: 100, y: 220, r: 12 },  { x: 540, y: 220, r: 12 },
-    { x: 230, y: 250, r: 9 },   { x: 410, y: 250, r: 9 },
-    { x: 320, y: 40,  r: 9 },   { x: 320, y: 270, r: 9 },
-  ];
-  const links = nodes.slice(1).map((n) => `<line class="mock-net__link" x1="320" y1="150" x2="${n.x}" y2="${n.y}" />`).join('');
-  const circles = nodes.map((n) =>
-    `<circle class="mock-net__node ${n.core ? 'mock-net__node--core' : ''}" cx="${n.x}" cy="${n.y}" r="${n.r}" style="--accent:${accent}" />`).join('');
+function esc(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function safeHref(url) {
+  return esc(allowHref(url));
+}
+
+const SHOTS = {
+  queryforge: { src: './assets/workbench/workshop-0.webp', alt: 'QueryForgeAI engineering notebook with a printed query plan' },
+  placementpro: { src: './assets/workbench/workshop-1.webp', alt: 'Placement Pro+ engineering notebook with a printed skill tree' },
+  reporadar: { src: './assets/workbench/workshop-2.webp', alt: 'RepoRadarAI engineering notebook with printed git history' },
+};
+
+function usedBy(name) {
+  return PROJECTS.filter((p) => p.stack.includes(name)).map((p) => p.name);
+}
+
+function buildSpread(p) {
   return `
-    <div class="mock-net" data-parallax="0.1">
-      <svg viewBox="0 0 640 300" preserveAspectRatio="xMidYMid meet">
-        ${links}
-        ${circles}
-        <circle class="mock-net__pulse" cx="320" cy="150" r="40">
-          <animate attributeName="r" values="22;60;22" dur="3s" repeatCount="indefinite" />
-          <animate attributeName="opacity" values="0.8;0;0.8" dur="3s" repeatCount="indefinite" />
-        </circle>
-      </svg>
-    </div>`;
+    <article class="spread" data-project-id="${esc(p.id)}" data-stack="${esc(p.stack.join('|'))}" id="project-${esc(p.id)}">
+      <figure class="spread__figure">
+        <img src="${SHOTS[p.id].src}" alt="${esc(SHOTS[p.id].alt)}" width="1672" height="941" loading="lazy" decoding="async" />
+      </figure>
+      <div class="spread__body">
+        <p class="spread__meta">Project ${esc(p.index)} · ${esc(p.title)}</p>
+        <h3>${esc(p.name)}</h3>
+        <p>${esc(p.problem)}</p>
+        <p>${esc(p.solution)}</p>
+        <p class="spread__label">Decisions</p>
+        <ul>${p.decisions.map((dec) => `<li>${esc(dec)}</li>`).join('')}</ul>
+        <p class="spread__stack"><span>Stack</span> ${esc(p.stack.join(' · '))}</p>
+        <div class="spread__links">
+          <a href="${safeHref(p.live)}" target="_blank" rel="noopener noreferrer">Open live project</a>
+          <a href="${safeHref(p.repo)}" target="_blank" rel="noopener noreferrer">Read the repository</a>
+          <a href="./projects/${esc(p.slug)}/">Read the ${esc(p.name)} case study</a>
+        </div>
+      </div>
+    </article>`;
 }
 
 function buildProjects() {
   const mount = d.getElementById('projectMount');
   if (!mount) return;
-  mount.innerHTML = PROJECTS.map((p) => `
-    <article class="project reveal" data-reveal data-project-id="${p.id}" style="--accent:${p.accent}; --accent-glow:${hexToRgba(p.accent, 0.35)}">
-      <div class="project__head">
-        <div class="project__id">${p.index}</div>
-        <div class="project__nameblock">
-          <div class="project__kicker">${p.title}</div>
-          <h3 class="project__name">${p.name.replace(/AI$/, '<em>AI</em>')}</h3>
-          <p class="project__tag">${p.tagline}</p>
-        </div>
-        <div class="project__links">
-          <a class="project__link" href="${p.live}" target="_blank" rel="noopener" data-cursor="link">
-            Live Demo
-            <svg viewBox="0 0 24 24" width="14" height="14"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M7 17L17 7M9 7h8v8"/></svg>
-          </a>
-          ${p.repo ? `
-          <a class="project__link project__link--repo" href="${p.repo}" target="_blank" rel="noopener" data-cursor="link">
-            GitHub Repo
-            <svg viewBox="0 0 24 24" width="14" height="14"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M7 17L17 7M9 7h8v8"/></svg>
-          </a>` : ''}
-        </div>
-      </div>
-
-      <div class="project__stage">
-        <div class="project__mock">${buildMockup(p.theme, p.accent, p.accent2)}</div>
-      </div>
-
-      <div class="project__body">
-        <div class="project__ps reveal" data-reveal>
-          <h4>● Problem</h4>
-          <p>${p.problem}</p>
-        </div>
-        <div class="project__sol reveal" data-reveal>
-          <h4>● Solution</h4>
-          <p>${p.solution}</p>
-        </div>
-      </div>
-
-      <div class="project__features">
-        ${p.features.map((f, i) => `
-          <div class="feature reveal" data-reveal data-reveal-delay="${i * 60}">
-            <span class="feature__icon">${f.icon}</span>
-            <h5>${f.title}</h5>
-            <p>${f.desc}</p>
-          </div>`).join('')}
-      </div>
-
-      <div class="project__meta">
-        <div class="project__panel reveal" data-reveal>
-          <h6>// Engineering Decisions</h6>
-          <ul class="project__decisions">
-            ${p.decisions.map((dec) => `<li>${dec}</li>`).join('')}
-          </ul>
-        </div>
-        <div class="project__panel reveal" data-reveal>
-          <h6>// Stack &amp; Metrics</h6>
-          <div class="project__chips" style="margin-bottom:18px">
-            ${p.stack.map((s) => `<span class="chip">${s}</span>`).join('')}
-          </div>
-          <div class="project__metrics">
-            ${p.metrics.map((m) => `
-              <div class="metric">
-                <span class="metric__k">${m.k}</span>
-                <span class="metric__v">${m.v}</span>
-              </div>`).join('')}
-          </div>
-        </div>
-      </div>
-    </article>
-  `).join('');
+  if (mount.querySelector('.notebook .spread')) return;
+  mount.innerHTML = `<div class="notebook">${PROJECTS.map(buildSpread).join('')}</div>`;
 }
 
-/* ============================================================
-   TECH ORBS
-   ============================================================ */
+export function mountProjectPlates(images) {
+  PROJECTS.forEach((p, i) => {
+    const figure = d.querySelector(`#project-${p.id} .spread__figure`);
+    if (!figure) return;
+    const img = figure.querySelector('img');
+    if (img) {
+      img.src = SHOTS[p.id].src;
+      img.alt = SHOTS[p.id].alt;
+      return;
+    }
+    const source = images && images[i];
+    if (!source) return;
+    const canvas = d.createElement('canvas');
+    canvas.width = 1672;
+    canvas.height = 941;
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', SHOTS[p.id].alt);
+    canvas.getContext('2d').drawImage(source, 0, 0);
+    figure.replaceChildren(canvas);
+  });
+}
+
 function buildStack() {
   const mount = d.getElementById('orbField');
   if (!mount) return;
-  mount.innerHTML = STACK.map((s, i) => `
-    <span class="orb reveal" data-reveal data-reveal-delay="${(i % 6) * 50}"
-          style="--orb-color:${s.color}; --orb-dur:${5 + (i % 5)}s; --orb-delay:${-i * 0.4}s">
-      ${s.name}
-    </span>
-  `).join('');
+  const groups = [
+    ['lang', 'Languages'],
+    ['back', 'Backend'],
+    ['front', 'Frontend'],
+    ['data', 'Data and infrastructure'],
+  ];
+  mount.innerHTML = `
+    <div class="inventory">
+      ${groups.map(([id, label]) => `
+        <section class="inventory__group">
+          <h3>${label}</h3>
+          <ul class="inventory__list">
+            ${STACK.filter((s) => s.group === id).map((s) => `
+              <li>
+                <button type="button" class="inventory__part" data-tech="${esc(s.name)}" aria-pressed="false">
+                  <span>${esc(s.name)}</span>
+                  <small>${esc(usedBy(s.name).join(' · ') || 'Listed in the practice stack')}</small>
+                </button>
+              </li>`).join('')}
+          </ul>
+        </section>`).join('')}
+      <p class="inventory__note" id="inventoryNote">Select a part to mark the notebooks that use it.</p>
+    </div>`;
+
+  const note = d.getElementById('inventoryNote');
+  mount.querySelectorAll('.inventory__part').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tech = btn.dataset.tech;
+      const active = btn.getAttribute('aria-pressed') === 'true';
+      mount.querySelectorAll('.inventory__part').forEach((other) => other.setAttribute('aria-pressed', 'false'));
+      d.querySelectorAll('.spread').forEach((spread) => spread.classList.remove('is-marked'));
+      if (active) {
+        if (note) note.textContent = 'Select a part to mark the notebooks that use it.';
+        return;
+      }
+      btn.setAttribute('aria-pressed', 'true');
+      const names = usedBy(tech);
+      d.querySelectorAll('.spread').forEach((spread) => {
+        const stack = (spread.dataset.stack || '').split('|');
+        spread.classList.toggle('is-marked', stack.includes(tech));
+      });
+      if (note) {
+        note.textContent = names.length
+          ? `${tech} is used in ${names.join(', ')}.`
+          : `${tech} is listed in the practice stack.`;
+      }
+    });
+  });
 }
 
-/* ============================================================
-   ARCHITECTURE
-   ============================================================ */
 function buildArchitecture() {
   const mount = d.getElementById('archMount');
   if (!mount) return;
-  mount.innerHTML = ARCHITECTURE.map((n, i) => `
-    <div class="arch__node reveal" data-reveal style="--node-color:${n.color}" data-cursor="link"
-         tabindex="0" role="button" aria-expanded="false" aria-controls="arch-desc-${n.id}">
-      <div class="arch__icon">${String(i + 1).padStart(2, '0')}</div>
-      <div class="arch__label">
-        <h4>${n.label}</h4>
-        <small>${n.sub}</small>
-      </div>
-      <div class="arch__desc" id="arch-desc-${n.id}">${n.desc}</div>
-    </div>
-    ${i < ARCHITECTURE.length - 1 ? '<div class="arch__connector"></div>' : ''}
-  `).join('');
+  const boxes = ARCHITECTURE.map((n, i) => {
+    const y = 28 + i * 78;
+    return `
+      <g>
+        <rect x="168" y="${y}" width="304" height="52" rx="2"></rect>
+        <text x="188" y="${y + 22}">${String(i + 1).padStart(2, '0')}  ${esc(n.label)}</text>
+        <text class="drawing__sub" x="188" y="${y + 40}">${esc(n.sub)}</text>
+        ${i < ARCHITECTURE.length - 1 ? `<path d="M320 ${y + 52} V ${y + 78}"></path>` : ''}
+      </g>`;
+  }).join('');
+  mount.innerHTML = `
+    <div class="drawing">
+      <svg class="drawing__sheet" viewBox="0 0 640 430" role="img" aria-labelledby="archDrawTitle archDrawDesc">
+        <title id="archDrawTitle">Five-layer teaching diagram</title>
+        <desc id="archDrawDesc">Frontend, backend, AI layer, database, and deployment, drawn as a vertical path.</desc>
+        ${boxes}
+      </svg>
+      <ol>
+        ${ARCHITECTURE.map((n, i) => `
+          <li>
+            <span>${String(i + 1).padStart(2, '0')}</span>
+            <div>
+              <strong>${esc(n.label)}</strong>
+              <small>${esc(n.sub)}</small>
+              <p>${esc(n.desc)}</p>
+            </div>
+          </li>`).join('')}
+      </ol>
+    </div>`;
 }
 
-/* ============================================================
-   TIMELINE
-   ============================================================ */
 function buildTimeline() {
   const mount = d.getElementById('timelineMount');
   if (!mount) return;
-  mount.innerHTML = JOURNEY.map((j) => `
-    <div class="tl-item reveal" data-reveal>
-      <div class="tl-item__phase">${j.phase}</div>
-      <h4 class="tl-item__title">${j.title}</h4>
-      <p class="tl-item__desc">${j.desc}</p>
-    </div>
-  `).join('');
+  mount.innerHTML = `<ol class="log">${JOURNEY.map((j, i) => `
+    <li>
+      <span class="log__phase">${String(i + 1).padStart(2, '0')} · ${esc(j.phase)}</span>
+      <div>
+        <h3>${esc(j.title)}</h3>
+        <p>${esc(j.desc)}</p>
+      </div>
+    </li>`).join('')}</ol>`;
 }
 
-/* ============================================================
-   STATS
-   ============================================================ */
 function buildStats() {
   const mount = d.getElementById('statsMount');
   if (!mount) return;
-  mount.innerHTML = STATS.map((s) => `
-    <div class="stat reveal" data-reveal>
-      <div class="stat__num" data-count="${s.value}" data-suffix="${s.suffix}" data-display="${s.display}">0</div>
-      <div class="stat__label">${s.label}</div>
-      ${s.placeholder ? `<div class="stat__note">${s.note || ''}</div>` : ''}
-    </div>
-  `).join('');
+  const verified = STATS.filter((s) => !s.placeholder);
+  mount.innerHTML = verified.map((s) => `
+    <div>
+      <strong>${esc(s.display)}${esc(s.suffix)}</strong>
+      <span>${esc(s.label)}</span>
+    </div>`).join('');
 }
 
-/* ============================================================
-   UTIL
-   ============================================================ */
-function hexToRgba(hex, a) {
-  const h = hex.replace('#', '');
-  const r = parseInt(h.substring(0, 2), 16);
-  const g = parseInt(h.substring(2, 4), 16);
-  const b = parseInt(h.substring(4, 6), 16);
-  return `rgba(${r},${g},${b},${a})`;
-}
-
-/* ============================================================
-   BUILD ALL
-   ============================================================ */
 export function buildAll() {
   buildProjects();
   buildStack();

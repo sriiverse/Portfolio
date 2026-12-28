@@ -13,7 +13,11 @@ export function scrollToId(id, opts = {}) {
   const el = document.getElementById(id);
   if (!el) return false;
   if (window.__lenis && typeof window.__lenis.scrollTo === 'function') {
-    window.__lenis.scrollTo(el, { offset: opts.offset ?? -60, duration: opts.duration ?? 1.4 });
+    window.__lenis.scrollTo(el, {
+      offset: opts.offset ?? -60,
+      duration: opts.duration ?? 1.4,
+      immediate: !!opts.immediate,
+    });
   } else {
     el.scrollIntoView({ behavior: opts.instant ? 'auto' : 'smooth', block: 'start' });
   }

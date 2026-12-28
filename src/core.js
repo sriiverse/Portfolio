@@ -33,8 +33,19 @@ export function initLenis() {
     smoothWheel: true,
     smoothTouch: false,
   });
-  function raf(time) { lenis.raf(time); requestAnimationFrame(raf); }
-  requestAnimationFrame(raf);
+  let rafId = 0;
+  function raf(time) {
+    if (d.hidden) {
+      rafId = 0;
+      return;
+    }
+    lenis.raf(time);
+    rafId = requestAnimationFrame(raf);
+  }
+  rafId = requestAnimationFrame(raf);
+  d.addEventListener('visibilitychange', () => {
+    if (!d.hidden && !rafId) rafId = requestAnimationFrame(raf);
+  });
 
   // Pause Lenis entirely while hovering the assistant panel.
   // data-lenis-prevent on #assistantBody handles per-element prevention natively.
@@ -47,6 +58,7 @@ export function initLenis() {
   // Anchor links -> smooth scroll (shared scroll.js utility)
   d.querySelectorAll('a[href^="#"]').forEach((a) => {
     a.addEventListener('click', (e) => {
+      if (e.sriiverseMotion) return;
       const id = a.getAttribute('href');
       if (id && id.length > 1 && d.querySelector(id)) {
         e.preventDefault();
@@ -65,38 +77,8 @@ export function initLenis() {
    CUSTOM CURSOR + CURSOR LIGHT
    ============================================================ */
 export function initCursor() {
-  if (w.matchMedia('(hover: none), (pointer: coarse)').matches) return;
-  const cursor = d.getElementById('cursor');
-  const light = d.getElementById('cursorLight');
-  if (!cursor || !light) return;
-
-  const dot = cursor.querySelector('.cursor__dot');
-  const ring = cursor.querySelector('.cursor__ring');
-  let mx = w.innerWidth / 2, my = w.innerHeight / 2;
-  let rx = mx, ry = my;
-  let lx = mx, ly = my;
-
-  w.addEventListener('mousemove', (e) => { mx = e.clientX; my = e.clientY; });
-
-  function loop() {
-    rx += (mx - rx) * 0.18;
-    ry += (my - ry) * 0.18;
-    lx += (mx - lx) * 0.08;
-    ly += (my - ly) * 0.08;
-    dot.style.transform = `translate(${mx}px, ${my}px) translate(-50%, -50%)`;
-    ring.style.transform = `translate(${rx}px, ${ry}px) translate(-50%, -50%)`;
-    light.style.transform = `translate(${lx}px, ${ly}px) translate(-50%, -50%)`;
-    requestAnimationFrame(loop);
-  }
-  loop();
-
-  // Link hover state
-  d.addEventListener('mouseover', (e) => {
-    if (e.target.closest('[data-cursor="link"], a, button')) cursor.classList.add('is-link');
-  });
-  d.addEventListener('mouseout', (e) => {
-    if (e.target.closest('[data-cursor="link"], a, button')) cursor.classList.remove('is-link');
-  });
+  // Native cursor. The ring and lamp nodes stay in the page for the
+  // existing markup, and they are not painted.
 }
 
 /* ============================================================
@@ -125,20 +107,62 @@ export function initNav() {
   const burger = d.getElementById('navBurger');
   const menu = d.getElementById('mobileMenu');
 
+  if (!nav) return;
   w.addEventListener('scroll', () => {
     if (w.scrollY > 30) nav.classList.add('is-scrolled');
     else nav.classList.remove('is-scrolled');
   }, { passive: true });
 
   const toggle = (open) => {
+    if (!burger || !menu) return;
     burger.classList.toggle('is-open', open);
     menu.classList.toggle('is-open', open);
     menu.setAttribute('aria-hidden', !open);
-    burger.setAttribute('aria-expanded', open);
+    burger.setAttribute('aria-expanded', String(open));
+    burger.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
     d.body.style.overflow = open ? 'hidden' : '';
+    if (open) {
+      const first = menu.querySelector('a, button');
+      first && first.focus();
+    } else if (document.activeElement && menu.contains(document.activeElement)) {
+      burger.focus();
+    }
   };
-  burger.addEventListener('click', () => toggle(!menu.classList.contains('is-open')));
-  menu.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => toggle(false)));
+  if (burger && menu) {
+    burger.setAttribute('aria-controls', 'mobileMenu');
+    burger.addEventListener('click', () => toggle(!menu.classList.contains('is-open')));
+    menu.querySelectorAll('a, button').forEach((el) => el.addEventListener('click', () => toggle(false)));
+    d.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && menu.classList.contains('is-open')) {
+        e.preventDefault();
+        toggle(false);
+      }
+    });
+  }
+
+  const desktopLinks = [...nav.querySelectorAll('.nav__links a')];
+  const mobileLinks = menu ? [...menu.querySelectorAll('.mobile-menu__inner a')] : [];
+  const spy = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      const id = `#${entry.target.id}`;
+      desktopLinks.forEach((a) => a.classList.toggle('is-active', a.getAttribute('href') === id));
+      mobileLinks.forEach((a) => a.classList.toggle('is-active', a.getAttribute('href') === id));
+    });
+  }, { rootMargin: '-45% 0px -45% 0px', threshold: 0 });
+  desktopLinks.forEach((a) => {
+    const section = d.querySelector(a.getAttribute('href'));
+    if (section) spy.observe(section);
+  });
+  const hero = d.getElementById('hero');
+  if (hero) {
+    const heroSpy = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      desktopLinks.forEach((a) => a.classList.remove('is-active'));
+      mobileLinks.forEach((a) => a.classList.remove('is-active'));
+    }, { threshold: 0.55 });
+    heroSpy.observe(hero);
+  }
 }
 
 /* ============================================================
@@ -146,15 +170,27 @@ export function initNav() {
    ============================================================ */
 export function initHeroIntro(gsap) {
   if (!gsap) return;
-  const rows = d.querySelectorAll('[data-split]');
-  if (rows.length) {
-    gsap.from(rows, {
-      yPercent: 110,
+  if (w.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const words = d.querySelectorAll('.hero__word');
+  if (words.length) {
+    gsap.from(words, {
+      y: 36,
       opacity: 0,
-      duration: 1.1,
-      ease: 'expo.out',
-      stagger: 0.12,
-      delay: 0.9,
+      duration: 1.05,
+      ease: 'power2.out',
+      stagger: 0.1,
+      delay: 0.05,
+    });
+  }
+  const rest = d.querySelectorAll('.hero__identity, .hero__foot');
+  if (rest.length) {
+    gsap.from(rest, {
+      y: 20,
+      opacity: 0,
+      duration: 0.85,
+      ease: 'power2.out',
+      stagger: 0.07,
+      delay: 0.16,
     });
   }
 }
@@ -195,8 +231,10 @@ export function initStats(gsap, ScrollTrigger) {
       scrollTrigger: { trigger: num, start: 'top 88%', once: true },
       onUpdate() {
         const val = Math.round(proxy.v);
-        // For large numbers (>=4 digits) prefer the precomputed display string.
-        num.textContent = (display && String(target).length >= 4 ? display : val.toLocaleString()) + suffix;
+        // Display strings for large numbers already include their suffix.
+        num.textContent = (display && String(target).length >= 4)
+          ? display
+          : val.toLocaleString() + suffix;
       },
     });
   });

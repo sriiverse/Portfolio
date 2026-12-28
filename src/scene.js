@@ -1,237 +1,521 @@
 /**
- * scene.js — Three.js hero scene.
- * "A futuristic AI laboratory floating in deep space."
- *  - Starfield (3 layers, parallax)
- *  - Nebula (additive sprites)
- *  - Holographic wireframe sphere with inner icosahedron core
- *  - Orbiting particle rings
- *  - Mouse parallax on the whole group
+ * scene.js — Dimensional SRIIVERSEAI wordmark and project-open resolve.
+ *
+ * Letterforms are painted from Syne, then extruded in perspective.
+ * Edge lighting, pointer tilt, and a quiet drafting frame sit in the
+ * same composition as the identity block. The loop runs only while the
+ * hero is visible and the pointer or entrance is still settling.
  */
 import * as THREE from 'three';
 
-export function initScene(canvas) {
-  const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x050816, 0.018);
+const VERT = `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
 
-  const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 200);
-  camera.position.set(0, 0, 18);
+const PLANE_VERT = `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}
+`;
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  renderer.setClearColor(0x000000, 0);
+const WORD_FRAG = `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D uMap;
+uniform vec3 uFace;
+uniform vec2 uMouse;
+uniform float uTime;
+uniform float uReveal;
+uniform float uSlice;
+uniform float uDistort;
 
-  const root = new THREE.Group();
-  scene.add(root);
+float hash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
 
-  /* ---------- STARFIELD (3 parallax layers) ---------- */
-  const starLayers = [];
-  const makeStars = (count, spread, size, color, depth) => {
-    const geo = new THREE.BufferGeometry();
-    const pos = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      pos[i * 3]     = (Math.random() - 0.5) * spread;
-      pos[i * 3 + 1] = (Math.random() - 0.5) * spread;
-      pos[i * 3 + 2] = (Math.random() - 0.5) * spread;
-    }
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const mat = new THREE.PointsMaterial({ color, size, transparent: true, opacity: 0.9, sizeAttenuation: true, depthWrite: false });
-    const points = new THREE.Points(geo, mat);
-    points.position.z = depth;
-    root.add(points);
-    starLayers.push(points);
-    return points;
+void main() {
+  vec2 uv = vUv;
+  float a0 = texture2D(uMap, uv).a;
+  float l = texture2D(uMap, uv + vec2(-0.006, 0.0)).a;
+  float r = texture2D(uMap, uv + vec2(0.006, 0.0)).a;
+  float d = texture2D(uMap, uv + vec2(0.0, -0.006)).a;
+  float u = texture2D(uMap, uv + vec2(0.0, 0.006)).a;
+  float edge = smoothstep(0.02, 0.42, abs(l - r) + abs(d - u));
+
+  uv += vec2(sin(uv.y * 18.0 + uTime * 0.35), cos(uv.x * 14.0 - uTime * 0.28)) * edge * uDistort * (1.0 - uSlice);
+  float alpha = texture2D(uMap, uv).a;
+  if (alpha < 0.08) discard;
+
+  vec3 n = normalize(vec3(l - r, d - u, 0.62));
+  vec3 light = normalize(vec3((uMouse - 0.5) * 1.8, 0.78));
+  float diff = clamp(dot(n, light), 0.0, 1.0);
+  float spec = pow(diff, 14.0);
+  float rim = smoothstep(0.12, 0.7, alpha) * (1.0 - smoothstep(0.7, 0.98, alpha));
+
+  vec3 color;
+  if (uSlice > 0.01) {
+    color = mix(uFace * 0.18, uFace * 0.42, 1.0 - uSlice);
+    color += vec3(0.18, 0.08, 0.04) * (1.0 - uSlice);
+  } else {
+    color = uFace * (0.58 + diff * 0.5);
+    color += vec3(1.0, 0.86, 0.68) * spec * 0.42;
+    color += mix(vec3(1.0, 0.92, 0.82), uFace, 0.35) * rim * (0.28 + diff * 0.45);
+    color += vec3(1.0, 0.72, 0.42) * edge * 0.18;
+  }
+
+  color += hash(uv * 380.0 + uTime) * 0.025;
+  color *= mix(0.12, 1.0, uReveal);
+  gl_FragColor = vec4(color, alpha);
+}
+`;
+
+const STAGE_FRAG = `
+precision highp float;
+varying vec2 vUv;
+uniform vec2 uRes;
+uniform float uTime;
+uniform float uReveal;
+
+float hash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+void main() {
+  vec2 uv = vUv;
+  vec3 ground = vec3(0.063, 0.059, 0.051);
+  vec3 lift = vec3(0.102, 0.094, 0.082);
+  vec3 color = mix(ground, lift, uv.y * 0.7);
+  float floorBand = smoothstep(0.08, 0.22, uv.y) * (1.0 - smoothstep(0.22, 0.46, uv.y));
+  color += vec3(0.04, 0.036, 0.03) * floorBand;
+  color += hash(uv * uRes + uTime * 0.2) * 0.018;
+  color *= mix(0.35, 1.0, uReveal);
+  gl_FragColor = vec4(color, 1.0);
+}
+`;
+
+const RESOLVE_FRAG = `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D uShot;
+uniform float uProgress;
+uniform float uTime;
+
+void main() {
+  vec2 uv = vUv;
+  float band = step(0.5, fract(uv.y * 28.0 + uTime * 0.4));
+  vec2 shift = vec2((1.0 - uProgress) * 0.04 * (band - 0.5), 0.0);
+  vec3 shot = texture2D(uShot, uv + shift).rgb;
+  vec3 plate = vec3(0.10, 0.09, 0.08) + vec3(0.18, 0.08, 0.03) * band;
+  float scan = smoothstep(uProgress - 0.08, uProgress + 0.02, 1.0 - uv.y);
+  vec3 color = mix(plate, shot, scan);
+  gl_FragColor = vec4(color, 1.0);
+}
+`;
+
+function reducedMotion() {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function finePointer() {
+  return window.matchMedia('(pointer: fine) and (min-width: 861px)').matches;
+}
+
+function paintWord(canvas, text, color, fontSize) {
+  const ctx = canvas.getContext('2d');
+  const tracking = `${Math.round(fontSize * -0.045)}px`;
+  ctx.font = `800 ${fontSize}px Syne, sans-serif`;
+  ctx.letterSpacing = tracking;
+  const width = Math.ceil(ctx.measureText(text).width + fontSize * 0.28);
+  const height = Math.ceil(fontSize * 1.28);
+  canvas.width = width;
+  canvas.height = height;
+  ctx.font = `800 ${fontSize}px Syne, sans-serif`;
+  ctx.letterSpacing = tracking;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = color;
+  ctx.fillText(text, fontSize * 0.08, fontSize * 0.98);
+  return { width, height };
+}
+
+function makeTexture(canvas) {
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function makeWord({ canvas, color, slices, distort }) {
+  const size = paintWord(canvas, canvas.dataset.text, color, canvas.dataset.size);
+  const texture = makeTexture(canvas);
+  const aspect = size.width / size.height;
+  const height = Number(canvas.dataset.world);
+  const geometry = new THREE.PlaneGeometry(height * aspect, height);
+  const group = new THREE.Group();
+  const shared = {
+    uMap: { value: texture },
+    uFace: { value: new THREE.Color(color) },
+    uMouse: { value: new THREE.Vector2(0.5, 0.55) },
+    uTime: { value: 0 },
+    uReveal: { value: 0 },
+    uDistort: { value: distort },
   };
-  makeStars(1400, 140, 0.18, 0xffffff, -30);
-  makeStars(800,  100, 0.28, 0x9aa3ff, -18);
-  makeStars(300,  70,  0.45, 0x6C63FF, -8);
 
-  /* ---------- NEBULA (additive sprites) ---------- */
-  const makeNebulaTexture = () => {
-    const c = document.createElement('canvas');
-    c.width = c.height = 256;
-    const ctx = c.getContext('2d');
-    const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
-    g.addColorStop(0, 'rgba(255,255,255,0.9)');
-    g.addColorStop(0.4, 'rgba(255,255,255,0.25)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 256, 256);
-    return new THREE.CanvasTexture(c);
-  };
-  const nebulaTex = makeNebulaTexture();
-  const nebulaColors = [0x6C63FF, 0x38BDF8, 0x7C3AED, 0x4F46E5];
-  const nebulae = [];
-  for (let i = 0; i < 6; i++) {
-    const mat = new THREE.SpriteMaterial({
-      map: nebulaTex,
-      color: nebulaColors[i % nebulaColors.length],
+  for (let i = slices; i >= 1; i -= 1) {
+    const material = new THREE.ShaderMaterial({
+      uniforms: { ...shared, uSlice: { value: i / slices } },
+      vertexShader: VERT,
+      fragmentShader: WORD_FRAG,
       transparent: true,
-      opacity: 0.18,
-      blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    const s = new THREE.Sprite(mat);
-    const scale = 18 + Math.random() * 22;
-    s.scale.set(scale, scale, 1);
-    s.position.set((Math.random() - 0.5) * 60, (Math.random() - 0.5) * 40, -25 - Math.random() * 20);
-    root.add(s);
-    nebulae.push(s);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.z = -i * 0.034;
+    group.add(mesh);
   }
 
-  /* ---------- HOLOGRAPHIC CORE ---------- */
-  const core = new THREE.Group();
-  core.position.set(0, 0, 0);
-  root.add(core);
+  const face = new THREE.Mesh(
+    geometry,
+    new THREE.ShaderMaterial({
+      uniforms: { ...shared, uSlice: { value: 0 } },
+      vertexShader: VERT,
+      fragmentShader: WORD_FRAG,
+      transparent: true,
+    }),
+  );
+  group.add(face);
+  group.userData = { texture, geometry, shared, width: height * aspect, height };
+  return group;
+}
 
-  // Outer wireframe icosahedron
-  const outerGeo = new THREE.IcosahedronGeometry(4.6, 1);
-  const outerMat = new THREE.MeshBasicMaterial({ color: 0x6C63FF, wireframe: true, transparent: true, opacity: 0.32 });
-  const outer = new THREE.Mesh(outerGeo, outerMat);
-  core.add(outer);
+export function initScene(canvas) {
+  const hero = canvas.closest('.hero') || document.getElementById('hero');
+  if (!hero) return { setFocus() {}, setOpen() {}, destroy() {} };
 
-  // Mid icosahedron — sky tint
-  const midGeo = new THREE.IcosahedronGeometry(3.2, 0);
-  const midMat = new THREE.MeshBasicMaterial({ color: 0x38BDF8, wireframe: true, transparent: true, opacity: 0.22 });
-  const mid = new THREE.Mesh(midGeo, midMat);
-  core.add(mid);
-
-  // Inner glowing sphere (the "AI core")
-  const innerGeo = new THREE.IcosahedronGeometry(1.8, 2);
-  const innerMat = new THREE.MeshBasicMaterial({ color: 0x7C3AED, transparent: true, opacity: 0.55 });
-  const inner = new THREE.Mesh(innerGeo, innerMat);
-  core.add(inner);
-
-  // Innermost solid glow point
-  const dotGeo = new THREE.SphereGeometry(0.6, 24, 24);
-  const dotMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
-  const dot = new THREE.Mesh(dotGeo, dotMat);
-  core.add(dot);
-
-  /* ---------- ORBITING PARTICLE RINGS ---------- */
-  const makeRing = (radius, count, color, tilt) => {
-    const geo = new THREE.BufferGeometry();
-    const pos = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2 + Math.random() * 0.2;
-      const r = radius + (Math.random() - 0.5) * 0.6;
-      pos[i * 3]     = Math.cos(a) * r;
-      pos[i * 3 + 1] = (Math.random() - 0.5) * 0.3;
-      pos[i * 3 + 2] = Math.sin(a) * r;
-    }
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const mat = new THREE.PointsMaterial({ color, size: 0.14, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
-    const ring = new THREE.Points(geo, mat);
-    ring.rotation.x = tilt;
-    core.add(ring);
-    return ring;
-  };
-  const ring1 = makeRing(6.2, 220, 0x6C63FF, Math.PI / 3);
-  const ring2 = makeRing(7.4, 180, 0x38BDF8, -Math.PI / 4);
-  const ring3 = makeRing(8.8, 140, 0x7C3AED, Math.PI / 6);
-
-  /* ---------- FLOATING DUST (foreground depth) ---------- */
-  const dustGeo = new THREE.BufferGeometry();
-  const dustCount = 400;
-  const dustPos = new Float32Array(dustCount * 3);
-  for (let i = 0; i < dustCount; i++) {
-    dustPos[i * 3]     = (Math.random() - 0.5) * 40;
-    dustPos[i * 3 + 1] = (Math.random() - 0.5) * 40;
-    dustPos[i * 3 + 2] = (Math.random() - 0.5) * 30;
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: false,
+      powerPreference: 'high-performance',
+    });
+  } catch (err) {
+    document.documentElement.classList.add('no-webgl');
+    return { setFocus() {}, setOpen() {}, destroy() {} };
   }
-  dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-  const dustMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.06, transparent: true, opacity: 0.5, depthWrite: false });
-  const dust = new THREE.Points(dustGeo, dustMat);
-  scene.add(dust);
 
-  /* ---------- MOUSE PARALLAX ---------- */
-  const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
-  const onMove = (e) => {
-    mouse.tx = (e.clientX / window.innerWidth - 0.5) * 2;
-    mouse.ty = (e.clientY / window.innerHeight - 0.5) * 2;
+  const reduced = reducedMotion();
+  const mobile = !finePointer();
+  const dprCap = mobile ? 1 : 1.5;
+  const slices = mobile ? 7 : 14;
+  const distort = reduced || mobile ? 0 : 0.0035;
+
+  const sriiCanvas = document.createElement('canvas');
+  sriiCanvas.dataset.text = 'SRIIVERSE';
+  sriiCanvas.dataset.size = '360';
+  sriiCanvas.dataset.world = '1.58';
+  const aiCanvas = document.createElement('canvas');
+  aiCanvas.dataset.text = 'AI';
+  aiCanvas.dataset.size = '280';
+  aiCanvas.dataset.world = '1.16';
+
+  const stageUniforms = {
+    uRes: { value: new THREE.Vector2(1, 1) },
+    uTime: { value: 0 },
+    uReveal: { value: reduced ? 1 : 0 },
   };
-  window.addEventListener('mousemove', onMove, { passive: true });
+  const stageScene = new THREE.Scene();
+  const stageCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  stageScene.add(new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2),
+    new THREE.ShaderMaterial({
+      uniforms: stageUniforms,
+      vertexShader: PLANE_VERT,
+      fragmentShader: STAGE_FRAG,
+      depthWrite: false,
+    }),
+  ));
 
-  /* ---------- SCROLL-DRIVEN RECEDSION ---------- */
-  let scrollY = 0;
-  const onScroll = () => { scrollY = window.scrollY || window.pageYOffset; };
-  window.addEventListener('scroll', onScroll, { passive: true });
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 40);
+  camera.position.set(0.08, 0.08, 7.35);
 
-  /* ---------- RESIZE ---------- */
-  const onResize = () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
+  const root = new THREE.Group();
+  const srii = makeWord({ canvas: sriiCanvas, color: '#f3efe6', slices, distort });
+  const ai = makeWord({ canvas: aiCanvas, color: '#ff5a1f', slices, distort });
+  srii.position.set(-0.2, 0.38, 0);
+  ai.position.set(1.55, -0.78, 0.08);
+  root.add(srii, ai);
+
+  root.rotation.x = 0.08;
+  root.rotation.y = -0.18;
+  scene.add(root);
+
+  const mouse = { x: 0.5, y: 0.55, tx: 0.5, ty: 0.55 };
+  let frameId = 0;
+  let running = false;
+  let visible = true;
+  let settleUntil = 0;
+  let destroyed = false;
+  let open = 0;
+  const clock = new THREE.Clock();
+
+  const words = [srii, ai];
+
+  const setReveal = (value) => {
+    words.forEach((word) => { word.userData.shared.uReveal.value = value; });
+    stageUniforms.uReveal.value = value;
+  };
+  if (reduced) setReveal(1);
+
+  const resize = () => {
+    const width = hero.clientWidth || window.innerWidth;
+    const height = hero.clientHeight || window.innerHeight;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
+    renderer.setSize(width, height, false);
+    camera.aspect = width / Math.max(height, 1);
     camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    stageUniforms.uRes.value.set(width, height);
+    srii.position.set(width < 720 ? -0.05 : -0.22, width < 720 ? 0.42 : 0.28, 0);
+    ai.position.set(width < 720 ? 0.78 : 1.38, width < 720 ? -0.78 : -0.7, 0.08);
+    root.position.x = 0;
+    root.scale.setScalar(1);
+    root.updateMatrixWorld(true);
+    camera.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(srii).union(new THREE.Box3().setFromObject(ai));
+    const corners = [
+      new THREE.Vector3(box.min.x, box.min.y, box.min.z),
+      new THREE.Vector3(box.min.x, box.min.y, box.max.z),
+      new THREE.Vector3(box.min.x, box.max.y, box.min.z),
+      new THREE.Vector3(box.min.x, box.max.y, box.max.z),
+      new THREE.Vector3(box.max.x, box.min.y, box.min.z),
+      new THREE.Vector3(box.max.x, box.min.y, box.max.z),
+      new THREE.Vector3(box.max.x, box.max.y, box.min.z),
+      new THREE.Vector3(box.max.x, box.max.y, box.max.z),
+    ];
+    let minX = Infinity;
+    let maxX = -Infinity;
+    corners.forEach((corner) => {
+      corner.project(camera);
+      minX = Math.min(minX, corner.x);
+      maxX = Math.max(maxX, corner.x);
+    });
+    const span = Math.max(0.2, maxX - minX);
+    const target = width < 720 ? 1.78 : 1.74;
+    const scale = Math.min(1.05, target / span) * (1 - open * 0.16);
+    root.scale.setScalar(scale);
   };
+
+  const renderOnce = () => {
+    renderer.autoClear = true;
+    renderer.render(stageScene, stageCamera);
+    renderer.autoClear = false;
+    renderer.clearDepth();
+    renderer.render(scene, camera);
+    renderer.autoClear = true;
+  };
+
+  const stop = () => {
+    running = false;
+    if (frameId) cancelAnimationFrame(frameId);
+    frameId = 0;
+  };
+
+  const draw = () => {
+    if (destroyed || !running) return;
+    frameId = requestAnimationFrame(draw);
+    if (document.hidden || !visible) {
+      stop();
+      return;
+    }
+
+    const t = clock.getElapsedTime();
+    stageUniforms.uTime.value = reduced ? 0 : t;
+    mouse.x += (mouse.tx - mouse.x) * 0.08;
+    mouse.y += (mouse.ty - mouse.y) * 0.08;
+    words.forEach((word) => {
+      word.userData.shared.uTime.value = reduced ? 0 : t;
+      word.userData.shared.uMouse.value.set(mouse.x, mouse.y);
+    });
+
+    if (!reduced && !mobile) {
+      root.rotation.y += ((mouse.x - 0.5) * -0.22 - 0.14 - root.rotation.y) * 0.07;
+      root.rotation.x += ((0.5 - mouse.y) * 0.14 + 0.06 - root.rotation.x) * 0.07;
+    }
+    root.position.y = -0.12 - open * 0.9;
+    renderOnce();
+
+    const settled = Math.abs(mouse.tx - mouse.x) < 0.001 && Math.abs(mouse.ty - mouse.y) < 0.001;
+    const revealed = srii.userData.shared.uReveal.value >= 1;
+    if (reduced || (settled && performance.now() > settleUntil && revealed && open < 0.02)) {
+      stop();
+    }
+  };
+
+  const start = (ms = 700) => {
+    if (destroyed) return;
+    if (reduced) {
+      renderOnce();
+      return;
+    }
+    settleUntil = performance.now() + ms;
+    if (!running && visible && !document.hidden) {
+      running = true;
+      draw();
+    }
+  };
+
+  const onMove = (e) => {
+    if (reduced || mobile) return;
+    const rect = hero.getBoundingClientRect();
+    mouse.tx = (e.clientX - rect.left) / Math.max(rect.width, 1);
+    mouse.ty = 1 - (e.clientY - rect.top) / Math.max(rect.height, 1);
+    start(480);
+  };
+
+  const onResize = () => {
+    resize();
+    renderOnce();
+  };
+
+  const io = new IntersectionObserver((entries) => {
+    visible = entries.some((entry) => entry.isIntersecting);
+    canvas.style.visibility = visible ? 'visible' : 'hidden';
+    if (!visible) stop();
+    else {
+      if (open < 0.05) canvas.style.opacity = '1';
+      start(240);
+    }
+  }, { threshold: 0.02 });
+  io.observe(hero);
+
+  window.addEventListener('pointermove', onMove, { passive: true });
   window.addEventListener('resize', onResize);
 
-  /* ---------- ANIMATE ---------- */
-  const clock = new THREE.Clock();
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  function animate() {
-    requestAnimationFrame(animate);
-    const t = clock.getElapsedTime();
-    const dt = Math.min(clock.getDelta(), 0.05);
-
-    // Smooth mouse follow
-    mouse.x += (mouse.tx - mouse.x) * 0.05;
-    mouse.y += (mouse.ty - mouse.y) * 0.05;
-
-    if (!reducedMotion) {
-      // Whole scene parallax
-      root.rotation.y = mouse.x * 0.18;
-      root.rotation.x = mouse.y * 0.12;
-      root.position.x = -mouse.x * 0.6;
-      root.position.y = mouse.y * 0.4;
-
-      // Core rotation
-      outer.rotation.y = t * 0.12;
-      outer.rotation.x = t * 0.05;
-      mid.rotation.y = -t * 0.18;
-      mid.rotation.z = t * 0.07;
-      inner.rotation.y = t * 0.3;
-      inner.rotation.x = t * 0.2;
-
-      // Pulsing glow
-      const pulse = 1 + Math.sin(t * 1.5) * 0.05;
-      inner.scale.setScalar(pulse);
-      dot.scale.setScalar(0.8 + Math.sin(t * 3) * 0.2);
-
-      // Rings rotate on their axes
-      ring1.rotation.y = t * 0.25;
-      ring2.rotation.y = -t * 0.2;
-      ring3.rotation.y = t * 0.15;
-
-      // Starfield slow drift
-      starLayers.forEach((s, i) => { s.rotation.y = t * (0.005 + i * 0.004); });
-
-      // Nebula breathing
-      nebulae.forEach((n, i) => {
-        n.material.opacity = 0.12 + Math.sin(t * 0.5 + i) * 0.06;
-      });
-
-      dust.rotation.y = t * 0.01;
+  const boot = async () => {
+    try { await document.fonts.ready; } catch (e) { /* fallback fonts still paint */ }
+    paintWord(sriiCanvas, 'SRIIVERSE', '#f3efe6', 360);
+    paintWord(aiCanvas, 'AI', '#ff5a1f', 280);
+    srii.userData.texture.needsUpdate = true;
+    ai.userData.texture.needsUpdate = true;
+    resize();
+    document.documentElement.classList.add('webgl-type');
+    if (reduced) {
+      setReveal(1);
+      renderOnce();
+      document.documentElement.classList.add('hero-lit');
+    } else {
+      start(1600);
     }
+  };
+  boot();
 
-    // Scroll: push scene back + fade as user leaves hero
-    const progress = Math.min(scrollY / window.innerHeight, 1);
-    core.position.y = progress * 6;
-    camera.position.z = 18 + progress * 4;
-    renderer.toneMappingExposure = 1 - progress * 0.4;
-
-    renderer.render(scene, camera);
-  }
-  animate();
-
-  // Expose a small API
   return {
+    setFocus() {},
+    setReveal(value) {
+      setReveal(value);
+      start(200);
+    },
+    setOpen(value) {
+      open = value;
+      canvas.style.opacity = String(1 - value * 0.92);
+      if (value >= 0.98) stop();
+      else start(200);
+    },
+    refreshMask() {
+      resize();
+      renderOnce();
+    },
     destroy() {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('scroll', onScroll);
+      destroyed = true;
+      stop();
+      io.disconnect();
+      window.removeEventListener('pointermove', onMove);
       window.removeEventListener('resize', onResize);
+      words.forEach((word) => {
+        word.userData.texture.dispose();
+        word.userData.geometry.dispose();
+      });
       renderer.dispose();
     },
   };
+}
+
+export function resolvePlate(img, canvas) {
+  if (!img || !canvas || reducedMotion() || !finePointer()) {
+    if (canvas) canvas.hidden = true;
+    return Promise.resolve();
+  }
+
+  const run = () => new Promise((resolve) => {
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false });
+    } catch (err) {
+      canvas.hidden = true;
+      resolve();
+      return;
+    }
+
+    const texture = new THREE.Texture(img);
+    texture.needsUpdate = true;
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const uniforms = {
+      uShot: { value: texture },
+      uProgress: { value: 0 },
+      uTime: { value: 0 },
+    };
+    const material = new THREE.ShaderMaterial({
+      uniforms,
+      vertexShader: PLANE_VERT,
+      fragmentShader: RESOLVE_FRAG,
+    });
+    const scene = new THREE.Scene();
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material));
+
+    const width = img.clientWidth || 1200;
+    const height = img.clientHeight || 675;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setSize(width, height, false);
+    canvas.hidden = false;
+
+    const start = performance.now();
+    let raf = 0;
+    const tick = (now) => {
+      const p = Math.min(1, (now - start) / 900);
+      uniforms.uProgress.value = p;
+      uniforms.uTime.value = (now - start) / 1000;
+      renderer.render(scene, camera);
+      if (p < 1) {
+        raf = requestAnimationFrame(tick);
+      } else {
+        cancelAnimationFrame(raf);
+        canvas.hidden = true;
+        canvas.style.display = 'none';
+        texture.dispose();
+        material.dispose();
+        renderer.dispose();
+        resolve();
+      }
+    };
+    raf = requestAnimationFrame(tick);
+  });
+
+  if (img.complete && img.naturalWidth) return run();
+  return new Promise((resolve) => {
+    img.addEventListener('load', () => { run().then(resolve); }, { once: true });
+    img.addEventListener('error', () => { canvas.hidden = true; resolve(); }, { once: true });
+  });
 }

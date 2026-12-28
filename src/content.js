@@ -13,13 +13,13 @@ export const PROFILE = {
   github: 'https://github.com/sriiverse/Portfolio',
   githubHandle: 'sriiverse/Portfolio',
   linkedin: 'https://www.linkedin.com/in/sudhanshu-sinha-4619a429a/',
-  // NOTE: résumé not provided as a file in this build — button is wired but
-  // the asset is a placeholder until the real PDF is dropped into /assets.
+  // Resume PDF is unpublished until the real file is added at assets/resume.pdf.
+  // The assistant must not start a download while that file is missing.
   resume: './assets/resume.pdf',
-  // PLACEHOLDER — replace with the real deployed domain. Mirrored manually
-  // into index.html's canonical/OG/Twitter/JSON-LD tags and robots.txt /
-  // sitemap.xml since this is a static, zero-build site (see README.md).
-  siteUrl: 'https://sriiverseai.dev',
+  // Production origin is unverified. Do not publish a placeholder domain.
+  // Set this only after the live host is confirmed, then mirror it into
+  // canonical/OG tags, robots.txt, and sitemap.xml.
+  siteUrl: '',
 };
 
 /**
@@ -30,12 +30,13 @@ export const PROFILE = {
 export const PROJECTS = [
   {
     id: 'queryforge',
+    slug: 'queryforgeai',
     index: '01',
     name: 'QueryForgeAI',
     title: 'AI-Powered SQL Query Optimization & Database Assistant',
     tagline: 'Optimize database queries at the speed of thought.',
     live: 'https://queryforge-sriiverse.netlify.app/',
-    repo: null, // not publicly provided
+    repo: 'https://github.com/sriiverse/AI-SQL-Optimizer',
     accent: '#38BDF8',
     accent2: '#6C63FF',
     theme: 'database',
@@ -65,6 +66,7 @@ export const PROJECTS = [
   },
   {
     id: 'placementpro',
+    slug: 'placement-pro',
     index: '02',
     name: 'Placement Pro+',
     title: 'Career Guidance & Placement Preparation Platform',
@@ -100,6 +102,7 @@ export const PROJECTS = [
   },
   {
     id: 'reporadar',
+    slug: 'reporadarai',
     index: '03',
     name: 'RepoRadarAI',
     title: 'GitHub Repository Health & Activity Intelligence',
@@ -188,7 +191,7 @@ export const JOURNEY = [
  */
 export const STATS = [
   { label: 'Production Projects',   value: 3,   suffix: '', display: '3',   placeholder: false },
-  { label: 'Technologies',          value: 19,  suffix: '+', display: '19',  placeholder: false },
+  { label: 'Technologies',          value: 19,  suffix: '', display: '19',  placeholder: false },
   { label: 'Deployments',           value: 3,   suffix: '', display: '3',   placeholder: false },
   { label: 'GitHub Repositories',   value: 10,  suffix: '+', display: '10+', placeholder: true, note: 'replace with real count' },
   { label: 'Hours of Development',  value: 1000, suffix: '+', display: '1000+', placeholder: true, note: 'replace with real number' },
@@ -241,7 +244,7 @@ export const ASSISTANT_KB = [
   },
   {
     q: ['contact', 'email', 'reach', 'get in touch', 'how to contact'],
-    a: 'You can reach Sudhanshu at hello@sriiverseai.dev, on GitHub at github.com/sriiverse/Portfolio, or on LinkedIn at /in/sudhanshu-sinha. The contact section at the bottom of this page has every link.',
+    a: 'You can reach Sudhanshu at sudhanshutheking183@gmail.com, on GitHub at github.com/sriiverse/Portfolio, or on LinkedIn at /in/sudhanshu-sinha-4619a429a. The contact section at the bottom of this page has every link.',
   },
   {
     q: ['ai', 'artificial intelligence', 'llm', 'machine learning', 'how does ai'],

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <title>Placement Pro+ — Sudhanshu Sinha · SRIIVERSEAI</title>
+  <meta name="description" content="Placement Pro+ is Sudhanshu Sinha’s placement preparation platform. It maps a structured skill profile onto a knowledge graph and builds a 12-week template roadmap." />
+  <meta name="robots" content="index, follow" />
+  <link rel="stylesheet" href="../../src/pages.css" />
+  <link rel="icon" href="../../apple-touch-icon.png" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <main class="page" id="main">
+    <header>
+      <p class="kicker">SRIIVERSEAI · Project 02</p>
+      <h1>Placement Pro+</h1>
+      <p>Career Guidance &amp; Placement Preparation Platform</p>
+    </header>
+    <article>
+      <img src="../../assets/workbench/workshop-1.webp" alt="Placement Pro+ engineering notebook with a printed skill tree" width="1672" height="941" />
+      <h2>Problem</h2>
+      <p>Placement preparation is fragmented. Students do not know which skills they are missing, which roles to target, or what to learn next — and generic advice ignores the skills they actually have.</p>
+      <h2>What it does</h2>
+      <p>Placement Pro+ is built as a terminal-style "Placement.OS". It maps a structured skill profile onto a knowledge graph (MiniLM embeddings + NetworkX paths), returns missing skills and heuristic readiness, and builds a deterministic 12-week template roadmap in the session.</p>
+      <h2>Decisions</h2>
+      <ul>
+        <li>The terminal / "OS" interface frames preparation as a system to operate, not a checklist to dread.</li>
+        <li>Advice is anchored to the structured profile (skills / CGPA / role), not a parsed resume file.</li>
+        <li>Roadmaps are deterministic templates from missing graph nodes; they are not persisted and do not adapt from stored gap-closure history.</li>
+      </ul>
+      <p>Stack: Python · Flask · React · TypeScript · REST APIs · JWT · TailwindCSS · Netlify</p>
+      <nav>
+        <a href="https://placement-pro.netlify.app/login" target="_blank" rel="noopener noreferrer">Open the live Placement Pro+ project</a>
+        <a href="https://github.com/sriiverse/Placement-Pro" target="_blank" rel="noopener noreferrer">Read the Placement Pro+ repository</a>
+        <a href="../../#project-placementpro">Back to the SRIIVERSEAI work notes</a>
+      </nav>
+    </article>
+  </main>
+</body>
+</html>
