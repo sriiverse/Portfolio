@@ -3866,6 +3866,59 @@ test('that same database compares the previous project with the named one', asyn
   assert((itself.memory.lastCommitment?.projectIds || []).length < 2, 'same project became a comparison');
 });
 
+test('database comparisons use QueryForge connection facts and the Placement record', async () => {
+  const compared = await composeTurn('Compare QueryForgeAI and Placement Pro+ databases.', createPipelineMemory());
+  assert(compared.reasoning.task === 'cross_project_compare', compared.reasoning.task);
+  assert(/no live database connection/i.test(compared.text), compared.text);
+  assert(/history is in-memory/i.test(compared.text), compared.text);
+  assert(/Default DB is SQLite/i.test(compared.text), compared.text);
+  assert(/PostgreSQL is used when DATABASE_URL is configured/i.test(compared.text), compared.text);
+  assert(/production actually uses Postgres is UNKNOWN/i.test(compared.text), compared.text);
+  assert(!/no user auth/i.test(compared.text), compared.text);
+  assert(!/SQL validation is limited/i.test(compared.text), compared.text);
+  assert(!/simulat/i.test(compared.text), compared.text);
+  assert(!/dialect \(postgresql/i.test(compared.text), compared.text);
+  assert(!/does not use Postgres|does not use a database/i.test(compared.text), compared.text);
+
+  const memory = createPipelineMemory();
+  await composeTurn('Compare QueryForgeAI and Placement Pro+.', memory);
+  const postgres = await composeTurn('Which one uses Postgres?', memory);
+  assert(postgres.reasoning.task === 'cross_project_compare', postgres.reasoning.task);
+  assert(/no live database connection/i.test(postgres.text), postgres.text);
+  assert(/history is in-memory/i.test(postgres.text), postgres.text);
+  assert(/dialect \(postgresql, mysql, sqlite, or mongodb\)/i.test(postgres.text), postgres.text);
+  assert(/Default DB is SQLite/i.test(postgres.text), postgres.text);
+  assert(/PostgreSQL is used when DATABASE_URL is configured/i.test(postgres.text), postgres.text);
+  assert(/production actually uses Postgres is UNKNOWN/i.test(postgres.text), postgres.text);
+  assert(!/no user auth/i.test(postgres.text), postgres.text);
+  assert(!/SQL validation is limited/i.test(postgres.text), postgres.text);
+  assert(!/simulat/i.test(postgres.text), postgres.text);
+  assert(!/does not use Postgres/i.test(postgres.text), postgres.text);
+
+  const sameMemory = createPipelineMemory();
+  await composeTurn('What database does Placement Pro+ use?', sameMemory);
+  const same = await composeTurn('Does QueryForgeAI use that same database?', sameMemory);
+  assert(same.reasoning.task === 'cross_project_compare', same.reasoning.task);
+  assert(same.reasoning.lens === 'database', same.reasoning.lens);
+  assert(/no live database connection/i.test(same.text), same.text);
+  assert(/history is in-memory/i.test(same.text), same.text);
+  assert(/Default DB is SQLite/i.test(same.text), same.text);
+  assert(/PostgreSQL is used when DATABASE_URL is configured/i.test(same.text), same.text);
+  assert(/production actually uses Postgres is UNKNOWN/i.test(same.text), same.text);
+  assert(!/no user auth|SQL validation is limited|simulat|dialect \(postgresql/i.test(same.text), same.text);
+  assert(!/does not use Postgres|does not use a database/i.test(same.text), same.text);
+
+  const single = await composeTurn('What database does QueryForgeAI use?', createPipelineMemory());
+  assert(single.reasoning.task === 'queryforge_detail', single.reasoning.task);
+  assert(/no live database connection/i.test(single.text), single.text);
+  assert(/simulat/i.test(single.text), single.text);
+
+  const overview = await composeTurn('Compare QueryForgeAI and Placement Pro+.', createPipelineMemory());
+  assert(overview.reasoning.task === 'cross_project_compare', overview.reasoning.task);
+  assert(overview.reasoning.lens === 'differentiate', overview.reasoning.lens);
+  assert(/SQL\/Mongo query generator|FastAPI/i.test(overview.text), overview.text);
+});
+
 test('a postgres comparison uses each project database record', async () => {
   const memory = createPipelineMemory();
   await composeTurn('Compare QueryForgeAI and Placement Pro+.', memory);
