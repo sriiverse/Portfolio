@@ -12,6 +12,7 @@
 
 import { scrollToId } from '../scroll.js';
 import { logWarn } from '../log.js';
+import { openSafe } from '../safeUrl.js';
 
 const d = document;
 
@@ -24,7 +25,7 @@ function highlightEl(el, ms = 2200) {
 
 /* ---------- tech orb highlight helper ---------- */
 function highlightOrbsByGroup(group) {
-  const orbs = d.querySelectorAll('.orb');
+  const orbs = d.querySelectorAll('.orb, .inventory__part');
   orbs.forEach((orb) => {
     // orbs don't carry data-group in current HTML — match by text content against stack groups
     orb.classList.add('ai-orb-dim');
@@ -112,8 +113,8 @@ export const tools = [
       return null;
     },
     run(args) {
-      window.open(args.url, '_blank', 'noopener');
-      return { ok: true, msg: `Opening ${args.name} live demo ↗` };
+      const opened = openSafe(args.url);
+      return { ok: opened, msg: opened ? `Opening ${args.name} live demo ↗` : `That demo link is not on the allowlist.` };
     },
   },
   {
@@ -128,8 +129,8 @@ export const tools = [
       return null;
     },
     run(args) {
-      window.open(args.url, '_blank', 'noopener');
-      return { ok: true, msg: `Opening ${args.name} ↗` };
+      const opened = openSafe(args.url);
+      return { ok: opened, msg: opened ? `Opening ${args.name} ↗` : `That GitHub link is not on the allowlist.` };
     },
   },
   {
@@ -207,10 +208,10 @@ export const tools = [
     description: 'Trigger resume PDF download.',
     keywords: ['download resume', 'resume', 'cv', 'get resume'],
     match(query) {
-      if (/download.*resume|get.*resume|resume.*pdf|cv/i.test(query)) return {};
+      if (/download.*resume|get.*resume|resume.*pdf|download.*\bcv\b|\bcv\b.*pdf/i.test(query)) return {};
       return null;
     },
-    run() {
+    async run() {
       return triggerResumeDownload();
     },
   },
@@ -262,7 +263,7 @@ export const tools = [
 export function decideTool(query, knowledge) {
   const q = query.toLowerCase().trim();
   const hasActionVerb = /\b(open|launch|try|visit|go|show|take me|navigate|jump|scroll|highlight|view|download)\b/.test(q);
-  const isAction = hasActionVerb || /\b(demo|github|repo|contact|email|hire|resume|cv)\b/.test(q);
+  const isAction = hasActionVerb || /\b(demo|github|repo|contact|email|hire)\b/.test(q);
   if (!isAction) return null;
 
   for (const tool of tools) {
@@ -311,9 +312,9 @@ export function runProactiveTool(intent, focusProject, knowledge) {
 }
 
 /** Execute a decided explicit tool. Returns its result. */
-export function runTool(decision) {
+export async function runTool(decision) {
   try {
-    return decision.tool.run(decision.args, knowledgeRef);
+    return await decision.tool.run(decision.args, knowledgeRef);
   } catch (e) {
     return { ok: false, msg: `Tool failed: ${e.message}` };
   }
@@ -325,19 +326,25 @@ export function runTool(decision) {
    static résumé buttons wired in main.js — replaces the previous
    two divergent code paths (one of which had a stale hardcoded email).
    ============================================================ */
-export function triggerResumeDownload() {
+export async function triggerResumeDownload() {
   const path = './assets/resume.pdf';
 
-  // Don't fail silently if the asset is missing (docs/CURSOR_RULES.md —
-  // Error Handling): log it clearly without blocking the (optimistic)
-  // download attempt or introducing an async result that would break callers.
-  fetch(path, { method: 'HEAD' })
-    .then((res) => {
-      if (!res.ok) {
-        logWarn('resume', `${path} returned ${res.status} — add the PDF at ${path} (repo root) before shipping this link.`);
-      }
-    })
-    .catch(() => logWarn('resume', `Could not verify ${path} exists.`));
+  try {
+    const res = await fetch(path, { method: 'HEAD' });
+    if (!res.ok) {
+      logWarn('resume', `${path} returned ${res.status} — resume PDF is not published.`);
+      return {
+        ok: false,
+        msg: 'A resume PDF is not published on this site. I can summarize the documented background, projects, and contact details instead.',
+      };
+    }
+  } catch (e) {
+    logWarn('resume', `Could not verify ${path} exists.`);
+    return {
+      ok: false,
+      msg: 'A resume PDF is not published on this site. I can summarize the documented background, projects, and contact details instead.',
+    };
+  }
 
   const link = document.createElement('a');
   link.href = path;

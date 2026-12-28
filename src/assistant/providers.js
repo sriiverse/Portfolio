@@ -52,12 +52,20 @@ import { isBoundFollowUpQuery } from './conversation.js';
    CONFIG
    ============================================================ */
 export function getConfig() {
-  return Object.assign({
+  const incoming = (typeof window !== 'undefined' && window.SRIIVERSE_AI_CONFIG) || {};
+  const cfg = Object.assign({
     provider: 'local',
     apiKey: '',
     endpoint: '',
     model: '',
-  }, window.SRIIVERSE_AI_CONFIG || {});
+  }, incoming);
+  // Browser pages must not hold provider secrets. Remote keys belong on a server.
+  if (cfg.apiKey || (cfg.provider && cfg.provider !== 'local')) {
+    cfg.provider = 'local';
+    cfg.apiKey = '';
+    cfg.endpoint = '';
+  }
+  return cfg;
 }
 
 /* ============================================================
@@ -115,7 +123,7 @@ function buildGroundedPrompt(query, ctx) {
    Produces structured, premium responses grounded in content.js.
    No API key, no network — fully offline.
    ============================================================ */
-const LocalProvider = {
+export const LocalProvider = {
   name: 'local',
 
   async generate(query, ctx = {}) {

@@ -5,7 +5,10 @@
  * NEW: VisitorProfile model — silently infers visitor type and focus area
  * from their vocabulary so the assistant can personalize every response.
  *
- * All data is in-browser only. Nothing leaves the client.
+ * The default export is the portfolio page's single visitor session. It
+ * persists in sessionStorage. createSession() returns a separate in-memory
+ * session for callers that host more than one conversation, including Node.
+ * Those isolated sessions do not read or write sessionStorage.
  */
 
 import { logWarn } from '../log.js';
@@ -133,7 +136,12 @@ class VisitorProfile {
    MEMORY CLASS (v3 — extends v2 with VisitorProfile)
    ============================================================ */
 class Memory {
-  constructor() {
+  /**
+   * @param {{ persist?: boolean, stored?: object|null }} [options]
+   *   persist defaults to true for the portfolio singleton.
+   *   Isolated sessions pass persist:false and never touch sessionStorage.
+   */
+  constructor(options = {}) {
     this.turns = [];
     this.summary = '';
     this.lastProject = null;
@@ -145,38 +153,38 @@ class Memory {
     // V4.5 Mod 2 — bound follow-up state (session only)
     this.activeMode = null;
     this.lastCommitment = null; // { projectId, name, task }
-    this._load();
+    this._persist = options.persist !== false;
+    if (options.stored) this._applySnapshot(options.stored);
+    else if (this._persist) this._load();
   }
 
   /* ---------- persistence ---------- */
+  _applySnapshot(data) {
+    if (!data || typeof data !== 'object') return;
+    this.turns = Array.isArray(data.turns) ? data.turns.map((turn) => ({ ...turn })) : [];
+    this.summary = data.summary || '';
+    this.lastProject = data.lastProject || null;
+    this.activeTopic = data.activeTopic || null;
+    this.activeMode = data.activeMode || null;
+    this.lastCommitment = data.lastCommitment
+      ? JSON.parse(JSON.stringify(data.lastCommitment))
+      : null;
+    this.usedPhraseKeys = new Set(data.usedPhraseKeys || []);
+    if (data.profile) this.profile.fromJSON(data.profile);
+  }
+
   _load() {
     try {
       const raw = sessionStorage.getItem(STORAGE_KEY);
       if (!raw) return;
-      const data = JSON.parse(raw);
-      this.turns = data.turns || [];
-      this.summary = data.summary || '';
-      this.lastProject = data.lastProject || null;
-      this.activeTopic = data.activeTopic || null;
-      this.activeMode = data.activeMode || null;
-      this.lastCommitment = data.lastCommitment || null;
-      this.usedPhraseKeys = new Set(data.usedPhraseKeys || []);
-      if (data.profile) this.profile.fromJSON(data.profile);
+      this._applySnapshot(JSON.parse(raw));
     } catch (e) { logWarn('memory', 'Ignoring corrupt sessionStorage data.', e); }
   }
 
   _save() {
+    if (!this._persist) return;
     try {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
-        turns: this.turns.slice(-MAX_TURNS),
-        summary: this.summary,
-        lastProject: this.lastProject,
-        activeTopic: this.activeTopic,
-        activeMode: this.activeMode,
-        lastCommitment: this.lastCommitment,
-        usedPhraseKeys: [...this.usedPhraseKeys],
-        profile: this.profile.toJSON(),
-      }));
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(serialize(this)));
     } catch (e) { logWarn('memory', 'sessionStorage unavailable — memory will not persist this session.', e); }
   }
 
@@ -284,6 +292,43 @@ class Memory {
     if (projects.length) parts.push(`discussed projects: ${projects.join(', ')}`);
     this.summary = parts.join('; ').slice(0, 280);
   }
+}
+
+/**
+ * A conversation that does not share turns, commitments, or phrase keys
+ * with the portfolio singleton or with any other session.
+ * `stored` is a serialize() snapshot, or null for an empty session.
+ */
+export function createSession(stored) {
+  return new Memory({ persist: false, stored: stored || null });
+}
+
+/** JSON-safe snapshot of the fields the live Memory class persists. */
+export function serialize(session) {
+  const profile = typeof session?.profile?.toJSON === 'function'
+    ? session.profile.toJSON()
+    : (session?.profile || {
+      type: 'unknown',
+      focusArea: null,
+      projectsViewed: [],
+      questionsAsked: 0,
+      interests: [],
+      inferredRole: '',
+      _typeScores: { recruiter: 0, engineer: 0, founder: 0, student: 0 },
+      _focusScores: { backend: 0, ai: 0, database: 0, frontend: 0, fullstack: 0 },
+    });
+  return {
+    turns: (session?.turns || []).slice(-MAX_TURNS).map((turn) => ({ ...turn })),
+    summary: session?.summary || '',
+    lastProject: session?.lastProject || null,
+    activeTopic: session?.activeTopic || null,
+    activeMode: session?.activeMode || null,
+    lastCommitment: session?.lastCommitment
+      ? JSON.parse(JSON.stringify(session.lastCommitment))
+      : null,
+    usedPhraseKeys: [...(session?.usedPhraseKeys || [])],
+    profile,
+  };
 }
 
 export const memory = new Memory();

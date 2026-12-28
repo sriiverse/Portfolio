@@ -565,6 +565,33 @@ function isDatabaseTechnologySubject(subject) {
   return /^(?:postgres|postgresql|sqlite|mongodb|mongo|mysql)$/i.test(String(subject || '').trim());
 }
 
+function asksNamedDatabaseEngine(query) {
+  return /\b(?:postgres(?:ql)?|sqlite|mysql|mongodb|mongo)\b/i.test(String(query || ''));
+}
+
+/**
+ * QueryForgeAI's limitation record mixes database facts with auth,
+ * validation, and simulated EXPLAIN. A database comparison keeps the
+ * connection and history clauses. The generator dialect sentence is added
+ * only when the question names an engine.
+ */
+function queryForgeDatabaseComparisonSentences(query) {
+  const sentences = [
+    'No live database connection.',
+    'History is in-memory.',
+  ];
+  if (!asksNamedDatabaseEngine(query)) return sentences;
+  const flow = QUERYFORGE_FACETS.find((facet) => facet.id === 'qf-user-flow');
+  const dialect = facetSentences(flow?.text).find((sentence) => /dialect \(postgresql, mysql, sqlite, or mongodb\)/i.test(sentence));
+  if (dialect) sentences.push(dialect);
+  return sentences;
+}
+
+function isDatabaseComparisonLens(lens, query) {
+  if (lens === 'database') return true;
+  return lens === 'storage' && /\bdatabases?\b/i.test(String(query || ''));
+}
+
 /** The facet the single-project database question already uses, in full. */
 function databaseRecordSentences(projectId) {
   const focus = ASPECT_FOCUS[projectId]?.database;
@@ -576,12 +603,15 @@ function databaseRecordSentences(projectId) {
 
 /**
  * A database comparison starts from the database facet, then keeps any
- * other documented sentence that names the technology. Token search alone
- * dropped QueryForgeAI's "no live database connection" limitation.
+ * other documented sentence that names the technology. QueryForgeAI uses
+ * the connection and history clauses instead of the whole limitation paragraph.
  */
 function comparisonEvidenceSentences(projectId, classification) {
   if (classification?.concept) return conceptFacetSentences(projectId, classification.concept);
   const subject = classification?.subject || '';
+  if (projectId === 'queryforge' && isDatabaseTechnologySubject(subject)) {
+    return queryForgeDatabaseComparisonSentences(subject);
+  }
   const matched = subjectEvidenceSentences(projectId, subject);
   if (!isDatabaseTechnologySubject(subject)) return matched;
   const merged = [];
@@ -1622,7 +1652,14 @@ function facetParagraphs(ids, lens, query) {
     const project = CROSS_PROJECT_CATALOG.find((p) => p.id === id);
     if (!project) continue;
     const texts = (map[id] || [])
-      .map((fid) => project.facets.find((f) => f.id === fid)?.text)
+      .map((fid) => {
+        const text = project.facets.find((facet) => facet.id === fid)?.text;
+        if (!text) return '';
+        if (id === 'queryforge' && fid === 'qf-limitations' && isDatabaseComparisonLens(lens, query)) {
+          return queryForgeDatabaseComparisonSentences(query).join(' ');
+        }
+        return text;
+      })
       .filter(Boolean)
       .map((text) => omitUnaskedPortfolioDiscrepancy(text, query))
       .filter(Boolean);
