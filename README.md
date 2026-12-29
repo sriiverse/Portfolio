@@ -113,6 +113,8 @@ Preview builds set `VERCEL_ENV=preview`. That build writes `Disallow: /` in `rob
 
 The static site does not need Digital Brain environment variables. The homepage assistant uses the local provider.
 
+Production builds consume `SITE_ORIGIN`. If it is unset, the build uses the verified alias `https://sriiverseai.vercel.app`. Preview builds still write `noindex` and `Disallow: /`.
+
 ```bash
 node scripts/vercel-static.mjs
 # writes the production-like public output to dist/
@@ -122,7 +124,7 @@ node scripts/vercel-static.mjs
 - Backend: optional separate Node host for `server/`, documented in `server/RENDER_DEPLOYMENT_GUIDE.md`
 - Private reports, tests, prototypes, server source, and env files must stay off the public host
 
-Do not invent `SITE_ORIGIN`. Leave it empty until the live https domain is confirmed.
+Set `SITE_ORIGIN=https://sriiverseai.vercel.app` for production. Do not use a Preview URL, localhost, or a placeholder host.
 
 See `private/DEPLOYMENT_CHECKLIST.md` and `private/ROLLBACK_GUIDE.md`.
 

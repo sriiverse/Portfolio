@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-# Add a Sitemap line only after SITE_ORIGIN is a verified production domain.
+# The production build writes the Sitemap line from SITE_ORIGIN.

@@ -6,6 +6,7 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { applyPublicSeo, resolveBuildOrigin } from './seo-origin.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const OUT = join(ROOT, 'dist');
@@ -143,6 +144,13 @@ const unexpected = walkOut(OUT).filter((rel) => !isAllowedOutput(rel) && !OPTION
 if (unexpected.length) {
   console.error('Vercel static output contains files outside the public allowlist:');
   for (const rel of unexpected) console.error(`- ${rel}`);
+  process.exit(1);
+}
+
+try {
+  applyPublicSeo(OUT, resolveBuildOrigin());
+} catch (error) {
+  console.error(error.message);
   process.exit(1);
 }
 

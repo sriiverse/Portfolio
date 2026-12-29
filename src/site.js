@@ -1,10 +1,7 @@
 /**
- * Production origin is not verified.
- * A documented placeholder domain must not be published in canonical,
- * Open Graph, sitemap, or JSON-LD until the live domain is confirmed.
- *
- * Set SITE_ORIGIN to the verified https origin at deploy time, for example:
- *   export SITE_ORIGIN=https://www.example.com
+ * Browser runtime keeps SITE_ORIGIN empty. The production build consumes
+ * SITE_ORIGIN, defaulting to the verified alias https://sriiverseai.vercel.app.
+ * Preview, localhost, and placeholder hosts must not appear in crawl metadata.
  */
 export const SITE_ORIGIN = '';
 export const SITE_ORIGIN_VERIFIED = false;

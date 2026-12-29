@@ -131,6 +131,13 @@ describe('vercel hosting configuration', { concurrency: 1 }, () => {
     assert.equal(headers['X-Frame-Options'], 'DENY');
     assert.equal(headers['Cross-Origin-Opener-Policy'], 'same-origin');
     assert.equal(Object.hasOwn(headers, 'X-Robots-Tag'), false);
+    assert.equal(headers['Content-Security-Policy'].includes('vercel.live'), false);
+    assert.equal(headers['Content-Security-Policy'].includes('unsafe-eval'), false);
+    assert.match(headers['Content-Security-Policy'], /sha256-AT3OrzcI9HFefKqMkMZXx\/cDdEMylf4inmttdsqn\+50=/);
+    const cache = Object.fromEntries(config.headers.filter((item) => item.headers.some((header) => header.key === 'Cache-Control')).map((item) => [item.source, item.headers.find((header) => header.key === 'Cache-Control').value]));
+    assert.equal(cache['/'], 'no-cache');
+    assert.equal(cache['/assets/(.*)'], 'public, max-age=604800');
+    assert.equal(Object.values(headers).some((value) => String(value).includes('preload')), false);
   });
 
   it('does not treat .vercelignore as the public-file boundary', () => {
@@ -148,7 +155,7 @@ describe('vercel public output inventory', { concurrency: 1 }, () => {
     mkdirSync(dist, { recursive: true });
     writeFileSync(join(dist, 'stale-leak.txt'), 'should be removed');
     writeFileSync(join(dist, 'README.md'), 'should be removed');
-    runBuild({ VERCEL_ENV: 'production' });
+    runBuild({ VERCEL_ENV: 'production', SITE_ORIGIN: 'https://sriiverseai.vercel.app' });
   });
 
   it('starts from a clean output directory', () => {
@@ -188,15 +195,39 @@ describe('vercel public output inventory', { concurrency: 1 }, () => {
     const robots = readFileSync(join(dist, 'robots.txt'), 'utf8');
     assert.match(robots, /Allow: \//);
     assert.equal(robots.includes('Disallow: /'), false);
+    assert.match(robots, /Sitemap: https:\/\/sriiverseai\.vercel\.app\/sitemap\.xml/);
     assert.match(readFileSync(join(dist, 'index.html'), 'utf8'), /index, follow/);
     assert.match(readFileSync(join(dist, '404.html'), 'utf8'), /noindex/);
     assert.match(readFileSync(join(dist, '404.html'), 'utf8'), /href="\/src\/pages\.css"/);
+  });
+
+  it('publishes absolute production SEO metadata for the verified origin', () => {
+    const html = readFileSync(join(dist, 'index.html'), 'utf8');
+    const sitemap = readFileSync(join(dist, 'sitemap.xml'), 'utf8');
+    assert.match(html, /rel="canonical" href="https:\/\/sriiverseai\.vercel\.app\/"/);
+    assert.match(html, /property="og:url" content="https:\/\/sriiverseai\.vercel\.app\/"/);
+    assert.match(html, /property="og:image" content="https:\/\/sriiverseai\.vercel\.app\/assets\/og-sriiverseai\.jpg"/);
+    assert.match(html, /name="twitter:card" content="summary_large_image"/);
+    assert.match(html, /name="twitter:image" content="https:\/\/sriiverseai\.vercel\.app\/assets\/og-sriiverseai\.jpg"/);
+    assert.match(html, /"url": "https:\/\/sriiverseai\.vercel\.app\/"/);
+    assert.match(html, /"sameAs": "https:\/\/sriiverseai\.vercel\.app\/projects\/queryforgeai\/"/);
+    assert.match(sitemap, /https:\/\/sriiverseai\.vercel\.app\/projects\/placement-pro\//);
+    assert.match(sitemap, /https:\/\/sriiverseai\.vercel\.app\/projects\/reporadarai\//);
+    for (const rel of ['projects/queryforgeai/index.html', 'projects/placement-pro/index.html', 'projects/reporadarai/index.html']) {
+      const page = readFileSync(join(dist, rel), 'utf8');
+      assert.match(page, /rel="canonical" href="https:\/\/sriiverseai\.vercel\.app\/projects\//);
+      assert.match(page, /property="og:image" content="https:\/\/sriiverseai\.vercel\.app\/assets\/og-sriiverseai\.jpg"/);
+    }
+    const published = [html, sitemap, readFileSync(join(dist, 'robots.txt'), 'utf8')].join('\n');
+    for (const bad of ['localhost', '127.0.0.1', 'sriiverseai.dev', 'sriiverseai-']) {
+      assert.equal(published.includes(bad), false, bad);
+    }
   });
 });
 
 describe('vercel preview output', { concurrency: 1 }, () => {
   before(() => {
-    runBuild({ VERCEL_ENV: 'preview' });
+    runBuild({ VERCEL_ENV: 'preview', SITE_ORIGIN: 'https://sriiverseai.vercel.app' });
   });
 
   it('disables preview indexing without changing the committed production sources', () => {
@@ -205,5 +236,7 @@ describe('vercel preview output', { concurrency: 1 }, () => {
     assert.match(readFileSync(join(dist, 'projects/queryforgeai/index.html'), 'utf8'), /noindex, nofollow/);
     assert.match(read('index.html'), /index, follow/);
     assert.match(read('robots.txt'), /Allow: \//);
+    assert.equal(readFileSync(join(dist, 'index.html'), 'utf8').includes('sriiverseai-'), false);
+    assert.equal(readFileSync(join(dist, 'sitemap.xml'), 'utf8').includes('localhost'), false);
   });
 });

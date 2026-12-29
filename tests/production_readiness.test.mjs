@@ -34,6 +34,7 @@ describe('metadata and crawlable content', () => {
     for (const name of ['QueryForgeAI', 'Placement Pro+', 'RepoRadarAI']) {
       assert.match(html, new RegExp(name.replace('+', '\\+')));
     }
+    assert.match(html, /rel="manifest" href="\.\/manifest\.webmanifest" crossorigin="use-credentials"/);
     assert.match(html, /href="\.\/projects\/queryforgeai\/"/);
     assert.match(html, /href="\.\/projects\/placement-pro\/"/);
     assert.match(hrefSafe(html), /queryforge-sriiverse\.netlify\.app/);

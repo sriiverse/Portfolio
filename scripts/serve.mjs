@@ -5,15 +5,16 @@
  * defensive HTTP headers. It does not serve the Digital Brain API.
  */
 import { createServer } from 'node:http';
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { applyHtmlSeo, jsonLdCspHash, pagePathFor, robotsTxt, sitemapXml, validateOrigin } from './seo-origin.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 5500);
-const SITE_ORIGIN = (process.env.SITE_ORIGIN || '').replace(/\/$/, '');
+const SITE_ORIGIN = validateOrigin(process.env.SITE_ORIGIN || '');
 
 const PUBLIC_FILES = new Set([
   'index.html',
@@ -78,29 +79,37 @@ const TYPES = {
   '.woff2': 'font/woff2',
 };
 
-const CSP = [
-  "default-src 'self'",
-  "script-src 'self' https://cdn.jsdelivr.net 'sha256-ORzsDJMIwQ6ucHltUdXHTzxDMvC4bv/K4XHHTDTKFO4='",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
-  "font-src 'self'",
-  "connect-src 'self'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join('; ');
+function jsonLdHashFromHtml(html) {
+  const match = html.match(/<script type="application\/ld\+json">\n([\s\S]*?)\n  <\/script>/);
+  return match ? jsonLdCspHash(match[1]) : 'ORzsDJMIwQ6ucHltUdXHTzxDMvC4bv/K4XHHTDTKFO4=';
+}
+
+function cspHeader(hash = 'ORzsDJMIwQ6ucHltUdXHTzxDMvC4bv/K4XHHTDTKFO4=') {
+  return [
+    "default-src 'self'",
+    `script-src 'self' https://cdn.jsdelivr.net 'sha256-${hash}'`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+}
 
 function securityHeaders(extra = {}) {
+  const { cspHash, ...rest } = extra;
   return {
-    'Content-Security-Policy': CSP,
+    'Content-Security-Policy': cspHeader(cspHash),
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
     'X-Frame-Options': 'DENY',
     'X-Permitted-Cross-Domain-Policies': 'none',
     'Cross-Origin-Opener-Policy': 'same-origin',
-    ...extra,
+    ...rest,
   };
 }
 
@@ -133,12 +142,19 @@ function cacheControl(rel) {
 }
 
 function sitemapBody() {
-  const paths = ['/', '/projects/queryforgeai/', '/projects/placement-pro/', '/projects/reporadarai/'];
-  if (!SITE_ORIGIN.startsWith('https://')) {
+  if (!SITE_ORIGIN) {
     return `<?xml version="1.0" encoding="UTF-8"?>\n<!-- SITE_ORIGIN is unverified. Set SITE_ORIGIN to the live https origin before public indexing. -->\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n</urlset>\n`;
   }
-  const urls = paths.map((path) => `  <url><loc>${SITE_ORIGIN}${path === '/' ? '/' : path}</loc></url>`).join('\n');
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
+  return sitemapXml(SITE_ORIGIN);
+}
+
+function publicBody(rel, abs) {
+  if (rel === 'robots.txt' && SITE_ORIGIN) return robotsTxt(SITE_ORIGIN);
+  if (!rel.endsWith('.html')) return readFileSync(abs);
+  let html = readFileSync(abs, 'utf8');
+  const pagePath = pagePathFor(rel);
+  if (SITE_ORIGIN && pagePath) html = applyHtmlSeo(html, SITE_ORIGIN, pagePath);
+  return Buffer.from(html);
 }
 
 function send(res, status, headers, body) {
@@ -187,23 +203,43 @@ const server = createServer((req, res) => {
   const type = TYPES[extname(resolved.abs).toLowerCase()] || 'application/octet-stream';
   const compressible = /^(text\/|application\/(javascript|json|xml|manifest))/.test(type);
   const acceptGzip = String(req.headers['accept-encoding'] || '').includes('gzip');
+  const transformed = resolved.rel.endsWith('.html') || resolved.rel === 'robots.txt';
+  const body = transformed ? publicBody(resolved.rel, resolved.abs) : null;
+  const cspHash = resolved.rel === 'index.html' && body ? jsonLdHashFromHtml(body.toString('utf8')) : undefined;
 
   if (compressible && acceptGzip) {
-    const raw = createReadStream(resolved.abs);
-    const chunks = [];
-    raw.on('data', (chunk) => chunks.push(chunk));
-    raw.on('error', () => notFound());
-    raw.on('end', () => {
-      const gz = gzipSync(Buffer.concat(chunks));
+    const sendGzip = (raw) => {
+      const gz = gzipSync(raw);
       res.writeHead(200, securityHeaders({
         'Content-Type': type,
         'Cache-Control': cacheControl(resolved.rel),
         'Content-Encoding': 'gzip',
         Vary: 'Accept-Encoding',
         'Content-Length': gz.length,
+        cspHash,
       }));
       res.end(req.method === 'HEAD' ? undefined : gz);
-    });
+    };
+    if (body) {
+      sendGzip(body);
+      return;
+    }
+    const raw = createReadStream(resolved.abs);
+    const chunks = [];
+    raw.on('data', (chunk) => chunks.push(chunk));
+    raw.on('error', () => notFound());
+    raw.on('end', () => sendGzip(Buffer.concat(chunks)));
+    return;
+  }
+
+  if (body) {
+    res.writeHead(200, securityHeaders({
+      'Content-Type': type,
+      'Cache-Control': cacheControl(resolved.rel),
+      'Content-Length': body.length,
+      cspHash,
+    }));
+    res.end(req.method === 'HEAD' ? undefined : body);
     return;
   }
 
