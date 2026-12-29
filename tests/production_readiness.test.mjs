@@ -19,6 +19,8 @@ describe('metadata and crawlable content', () => {
     assert.match(html, /<h1>Sudhanshu Sinha<\/h1>/);
     assert.match(html, /Python backend &amp; applied AI/);
     assert.match(html, /lang="en"/);
+    assert.equal((html.match(/<meta name="google-site-verification" content="T4FcCNHnL8qjxXoTzLtxs81W3WjuwVeAmd8GQwvNByY" \/>/g) || []).length, 1);
+    assert.match(html.split('</head>')[0], /<meta name="google-site-verification" content="T4FcCNHnL8qjxXoTzLtxs81W3WjuwVeAmd8GQwvNByY" \/>/);
   });
 
   it('does not publish the unverified placeholder domain', () => {

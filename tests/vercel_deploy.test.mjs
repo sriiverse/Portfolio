@@ -204,6 +204,8 @@ describe('vercel public output inventory', { concurrency: 1 }, () => {
   it('publishes absolute production SEO metadata for the verified origin', () => {
     const html = readFileSync(join(dist, 'index.html'), 'utf8');
     const sitemap = readFileSync(join(dist, 'sitemap.xml'), 'utf8');
+    assert.equal((html.match(/<meta name="google-site-verification" content="T4FcCNHnL8qjxXoTzLtxs81W3WjuwVeAmd8GQwvNByY" \/>/g) || []).length, 1);
+    assert.match(html.split('</head>')[0], /<meta name="google-site-verification" content="T4FcCNHnL8qjxXoTzLtxs81W3WjuwVeAmd8GQwvNByY" \/>/);
     assert.match(html, /rel="canonical" href="https:\/\/sriiverseai\.vercel\.app\/"/);
     assert.match(html, /property="og:url" content="https:\/\/sriiverseai\.vercel\.app\/"/);
     assert.match(html, /property="og:image" content="https:\/\/sriiverseai\.vercel\.app\/assets\/og-sriiverseai\.jpg"/);
