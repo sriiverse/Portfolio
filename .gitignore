@@ -8,6 +8,7 @@ Desktop.ini
 # Editors / IDE
 .vscode/
 .idea/
+.cursor/
 *.swp
 *.swo
 *~
@@ -48,3 +49,16 @@ venv/
 .temp/
 .tmp/
 *.local
+
+# Private audit notes stay out of version control and the public site.
+private/
+
+# Digital Brain API local data (never commit sessions or token hashes)
+server/data/
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+brain.maintenance.lock
+brain.maintenance.lock-journal
+server/build/

@@ -14,6 +14,7 @@
  */
 
 import { getProject } from './knowledge.js';
+import { safeHref as allowHref } from '../safeUrl.js';
 
 /* ============================================================
    ESCAPE + SANITIZE
@@ -27,6 +28,15 @@ function escapeHtml(s) {
     .replace(/'/g, '&#39;');
 }
 
+function safeHref(url) {
+  return escapeHtml(allowHref(url, { allowMailto: true }));
+}
+
+function safeSectionId(link) {
+  const id = String(link || '').replace(/^#/, '');
+  return /^[A-Za-z][\w:-]*$/.test(id) ? escapeHtml(id) : '';
+}
+
 /* ============================================================
    INLINE MARKDOWN
    ============================================================ */
@@ -36,8 +46,10 @@ function inline(text) {
   t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   t = t.replace(/(?<!\w)__([^_]+)__(?!\w)/g, '<strong>$1</strong>');
   t = t.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<em>$1</em>');
-  t = t.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
-    '<a href="$2" target="_blank" rel="noopener" class="ai-link">$1 ↗</a>');
+  t = t.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, href) => {
+    const raw = href.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+    return `<a href="${safeHref(raw)}" target="_blank" rel="noopener noreferrer" class="ai-link">${label} ↗</a>`;
+  });
   return t;
 }
 
@@ -86,7 +98,8 @@ export function renderMarkdown(src) {
     if (h) {
       closeList();
       const lvl = h[1].length;
-      out.push(`<h${lvl} class="ai-h ai-h--${lvl}">${inline(h[2])}</h${lvl}>`);
+      const heading = h[2].replace(/^(?:[\p{Extended_Pictographic}\uFE0F\u200D]+\s*)+/u, '');
+      out.push(`<h${lvl} class="ai-h ai-h--${lvl}">${inline(heading)}</h${lvl}>`);
       i++;
       continue;
     }
@@ -194,7 +207,8 @@ function highlightCode(code, lang) {
 export function renderCitations(sources) {
   if (!sources || !sources.length) return '';
   const items = sources.slice(0, 4).map((s, i) => {
-    const link = s.link ? `data-link="${s.link}"` : '';
+    const id = safeSectionId(s.link);
+    const link = id ? `data-link="#${id}"` : '';
     return `<button class="ai-cite" ${link} tabindex="0">${i + 1}. ${escapeHtml(s.source)}</button>`;
   }).join('');
   return `<div class="ai-cites">${items}</div>`;
@@ -256,11 +270,11 @@ export function updateThinkingStep(containerId, stepName) {
    ============================================================ */
 export function renderProjectCard(project) {
   if (!project) return '';
-  const features = project.features.slice(0, 4).map((f) =>
-    `<li><span class="ai-card__ic">${f.icon}</span><div><strong>${escapeHtml(f.title)}</strong><span>${escapeHtml(f.desc)}</span></div></li>`
+  const features = project.features.slice(0, 4).map((f, i) =>
+    `<li><span class="ai-card__ic">${String(i + 1).padStart(2, '0')}</span><div><strong>${escapeHtml(f.title)}</strong><span>${escapeHtml(f.desc)}</span></div></li>`
   ).join('');
   return `
-  <div class="ai-card ai-card--project" style="--accent:${project.accent}" data-project-id="${project.id}">
+  <div class="ai-card ai-card--project" data-project-id="${project.id}">
     <div class="ai-card__head">
       <span class="ai-card__kicker">${escapeHtml(project.title)}</span>
       <h4>${escapeHtml(project.name)}</h4>
@@ -269,8 +283,8 @@ export function renderProjectCard(project) {
     <ul class="ai-card__features">${features}</ul>
     <div class="ai-card__chips">${project.stack.slice(0, 6).map((s) => `<span>${escapeHtml(s)}</span>`).join('')}</div>
     <div class="ai-card__actions">
-      <a href="${project.live}" target="_blank" rel="noopener" class="ai-card__btn ai-card__btn--primary">Live Demo ↗</a>
-      ${project.repo ? `<a href="${project.repo}" target="_blank" rel="noopener" class="ai-card__btn">GitHub ↗</a>` : ''}
+      <a href="${safeHref(project.live)}" target="_blank" rel="noopener noreferrer" class="ai-card__btn ai-card__btn--primary">Live Demo ↗</a>
+      ${project.repo ? `<a href="${safeHref(project.repo)}" target="_blank" rel="noopener noreferrer" class="ai-card__btn">GitHub ↗</a>` : ''}
     </div>
   </div>`;
 }
@@ -282,15 +296,15 @@ export function renderProjectCard(project) {
 export function renderTabbedProjectCard(project) {
   if (!project) return '';
   const uid = `tab-${project.id}-${Date.now()}`;
-  const features = project.features.slice(0, 4).map((f) =>
-    `<li><span>${f.icon}</span><div><strong>${escapeHtml(f.title)}</strong> — ${escapeHtml(f.desc)}</div></li>`
+  const features = project.features.slice(0, 4).map((f, i) =>
+    `<li><span class="ai-tab__num">${String(i + 1).padStart(2, '0')}</span><div><strong>${escapeHtml(f.title)}</strong> — ${escapeHtml(f.desc)}</div></li>`
   ).join('');
   const decisions = project.decisions.map((d, i) =>
     `<li><span class="ai-tab__num">${i + 1}</span>${escapeHtml(d)}</li>`
   ).join('');
 
   return `
-  <div class="ai-tab-card" style="--accent:${project.accent}">
+  <div class="ai-tab-card">
     <div class="ai-tab-card__head">
       <div class="ai-tab-card__title">
         <span class="ai-tab-card__index">${project.index}</span>
@@ -331,8 +345,8 @@ export function renderTabbedProjectCard(project) {
     </div>
 
     <div class="ai-tab-card__actions">
-      <a href="${project.live}" target="_blank" rel="noopener" class="ai-card__btn ai-card__btn--primary">Live Demo ↗</a>
-      ${project.repo ? `<a href="${project.repo}" target="_blank" rel="noopener" class="ai-card__btn">GitHub ↗</a>` : ''}
+      <a href="${safeHref(project.live)}" target="_blank" rel="noopener noreferrer" class="ai-card__btn ai-card__btn--primary">Live Demo ↗</a>
+      ${project.repo ? `<a href="${safeHref(project.repo)}" target="_blank" rel="noopener noreferrer" class="ai-card__btn">GitHub ↗</a>` : ''}
     </div>
   </div>`;
 }
@@ -359,11 +373,9 @@ export function renderCommandBar(actions) {
 export function renderVisitorProfile(profile) {
   if (!profile || !profile.isInferred) return '';
   const role = profile.inferredRole || profile.type;
-  const icon = { recruiter: '🎯', engineer: '⚙️', founder: '🚀', student: '📚', unknown: '👋' }[profile.type] || '👋';
   const interests = [...profile.interests].slice(0, 3).join(', ');
 
   return `<div class="assistant__profile-badge" id="profileBadge">
-    <span class="assistant__profile-icon">${icon}</span>
     <div class="assistant__profile-info">
       <span class="assistant__profile-role">${escapeHtml(role)}</span>
       ${interests ? `<span class="assistant__profile-interests">${escapeHtml(interests)}</span>` : ''}
@@ -377,24 +389,24 @@ export function renderVisitorProfile(profile) {
 export function renderComparisonCard(projectA, projectB) {
   if (!projectA || !projectB) return '';
   const colA = `
-    <div class="ai-compare__col" style="--accent:${projectA.accent}">
+    <div class="ai-compare__col">
       <div class="ai-compare__head">
         <strong>${escapeHtml(projectA.name)}</strong>
         <span>${escapeHtml(projectA.index)}</span>
       </div>
       <p>${escapeHtml(projectA.tagline)}</p>
       <div class="ai-compare__chips">${projectA.stack.slice(0, 4).map((s) => `<span>${escapeHtml(s)}</span>`).join('')}</div>
-      <a href="${projectA.live}" target="_blank" rel="noopener" class="ai-card__btn ai-card__btn--primary" style="--accent:${projectA.accent}">Demo ↗</a>
+      <a href="${safeHref(projectA.live)}" target="_blank" rel="noopener noreferrer" class="ai-card__btn ai-card__btn--primary">Demo ↗</a>
     </div>`;
   const colB = `
-    <div class="ai-compare__col" style="--accent:${projectB.accent}">
+    <div class="ai-compare__col">
       <div class="ai-compare__head">
         <strong>${escapeHtml(projectB.name)}</strong>
         <span>${escapeHtml(projectB.index)}</span>
       </div>
       <p>${escapeHtml(projectB.tagline)}</p>
       <div class="ai-compare__chips">${projectB.stack.slice(0, 4).map((s) => `<span>${escapeHtml(s)}</span>`).join('')}</div>
-      <a href="${projectB.live}" target="_blank" rel="noopener" class="ai-card__btn ai-card__btn--primary" style="--accent:${projectB.accent}">Demo ↗</a>
+      <a href="${safeHref(projectB.live)}" target="_blank" rel="noopener noreferrer" class="ai-card__btn ai-card__btn--primary">Demo ↗</a>
     </div>`;
   return `<div class="ai-compare">${colA}<div class="ai-compare__sep">vs</div>${colB}</div>`;
 }

@@ -1,0 +1,10 @@
+{
+  "name": "sriiverseai",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "serve": "node scripts/serve.mjs",
+    "build": "node scripts/vercel-static.mjs",
+    "test": "node --test tests/production_readiness.test.mjs && node --test tests/vercel_deploy.test.mjs && node --test server/test/*.test.mjs"
+  }
+}

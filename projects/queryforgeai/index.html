@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <title>QueryForgeAI — Sudhanshu Sinha · SRIIVERSEAI</title>
+  <meta name="description" content="QueryForgeAI is Sudhanshu Sinha’s SQL and Mongo query assistant. It generates queries from natural language and schema text, then explains pasted SQL." />
+  <meta name="robots" content="index, follow" />
+  <link rel="stylesheet" href="../../src/pages.css" />
+  <link rel="icon" href="../../apple-touch-icon.png" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <main class="page" id="main">
+    <header>
+      <p class="kicker">SRIIVERSEAI · Project 01</p>
+      <h1>QueryForgeAI</h1>
+      <p>AI-Powered SQL Query Optimization &amp; Database Assistant</p>
+    </header>
+    <article>
+      <img src="../../assets/workbench/workshop-0.webp" alt="QueryForgeAI engineering notebook with a printed query plan" width="1672" height="941" />
+      <h2>Problem</h2>
+      <p>Writing efficient SQL is hard. Developers hand-write queries, hit slow execution plans, and then reverse-engineer why a query is slow — without tooling that actually explains or optimizes the SQL for them.</p>
+      <h2>What it does</h2>
+      <p>QueryForgeAI turns natural language plus user-provided schema/DDL text into SQL or Mongo queries, then analyzes pasted SQL/pipelines with Gemini (or demo heuristics) to return explanations, suggestions, and plan-shaped summaries. On the free cloud path it does not connect to a live database or execute real EXPLAIN/EXPLAIN ANALYZE.</p>
+      <h2>Decisions</h2>
+      <ul>
+        <li>Cloud backend is FastAPI + Uvicorn on Render; cloud frontend is React on Netlify.</li>
+        <li>Generator schema context is user-provided schema_def text injected into the LLM prompt — not live database introspection.</li>
+        <li>Cloud optimizer returns explanation + plan-shaped JSON from Gemini/demo heuristics; it does not execute real EXPLAIN against a user database.</li>
+      </ul>
+      <p>Stack: Python · FastAPI · LLMs · REST APIs · React · JavaScript · TailwindCSS</p>
+      <nav>
+        <a href="https://queryforge-sriiverse.netlify.app/" target="_blank" rel="noopener noreferrer">Open the live QueryForgeAI project</a>
+        <a href="https://github.com/sriiverse/AI-SQL-Optimizer" target="_blank" rel="noopener noreferrer">Read the QueryForgeAI repository</a>
+        <a href="../../#project-queryforge">Back to the SRIIVERSEAI work notes</a>
+      </nav>
+    </article>
+  </main>
+</body>
+</html>

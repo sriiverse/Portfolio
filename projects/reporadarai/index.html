@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <title>RepoRadarAI — Sudhanshu Sinha · SRIIVERSEAI</title>
+  <meta name="description" content="RepoRadarAI is Sudhanshu Sinha’s GitHub repository health tool. It reads public GitHub metadata and returns heuristic health, bus factor, and activity signals." />
+  <meta name="robots" content="index, follow" />
+  <link rel="stylesheet" href="../../src/pages.css" />
+  <link rel="icon" href="../../apple-touch-icon.png" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <main class="page" id="main">
+    <header>
+      <p class="kicker">SRIIVERSEAI · Project 03</p>
+      <h1>RepoRadarAI</h1>
+      <p>GitHub Repository Health &amp; Activity Intelligence</p>
+    </header>
+    <article>
+      <img src="../../assets/workbench/workshop-2.webp" alt="RepoRadarAI engineering notebook with printed git history" width="1672" height="941" />
+      <h2>Problem</h2>
+      <p>Judging an unfamiliar public GitHub repo from stars and a README is slow. Maintainers and adopters still need a fast read on activity, contributor concentration, and release hygiene — without cloning the tree.</p>
+      <h2>What it does</h2>
+      <p>RepoRadarAI takes a public GitHub URL, pulls GitHub REST metadata via Octokit, and returns heuristic health, bus factor, activity, maintenance, community, and stability signals plus language stats, PR/issue activity, and a client-side PDF. It does not read target source files or call an LLM.</p>
+      <h2>Decisions</h2>
+      <ul>
+        <li>Shipped as a Next.js 14 App Router app on Vercel — UI and GET /api/analyze in one Node runtime.</li>
+        <li>Open-source: the engine lives at github.com/sriiverse/RepoRadar.</li>
+        <li>Intelligence is GitHub-metadata heuristics (health, bus factor, risk rules) rather than cloning or generating docs from source.</li>
+      </ul>
+      <p>Stack: Next.js · React · TypeScript · Octokit · Zustand · REST APIs · Vercel</p>
+      <nav>
+        <a href="https://repoai.sriiverseai.vercel.app/" target="_blank" rel="noopener noreferrer">Open the live RepoRadarAI project</a>
+        <a href="https://github.com/sriiverse/RepoRadar" target="_blank" rel="noopener noreferrer">Read the RepoRadarAI repository</a>
+        <a href="../../#project-reporadar">Back to the SRIIVERSEAI work notes</a>
+      </nav>
+    </article>
+  </main>
+</body>
+</html>

@@ -46,13 +46,13 @@ import memory from './assistant/memory.js';
 import awareness from './assistant/awareness.js';
 import { createStream } from './assistant/streaming.js';
 import { decideTool, runTool, runProactiveTool, setKnowledgeRef } from './assistant/tools.js';
+import { openSafe } from './safeUrl.js';
 import { getProvider } from './assistant/providers.js';
+import { buildPipelineContext } from './assistant/engine.js';
 import { isIncidentalProjectMention, taskAvoidsProjectSelection } from './assistant/reasoning.js';
 import { looksLikeJobDescription } from './assistant/jdmatch.js';
 import { interview } from './assistant/interview.js';
-import { buildQuestionFrame, enrichBoundContext, suggestFollowupAngles, wantsDirectAnswerOnly } from './assistant/conversation.js';
-import { resolveEntities, assessConfidence } from './assistant/entities.js';
-import { buildResponsePlan } from './assistant/planning.js';
+import { enrichBoundContext, suggestFollowupAngles, wantsDirectAnswerOnly } from './assistant/conversation.js';
 import {
   renderMarkdown, renderCitations, renderProjectCard, renderTabbedProjectCard,
   renderFollowups, renderCommandBar, renderVisitorProfile, renderComparisonCard,
@@ -415,10 +415,10 @@ function formatInterviewEvent(event) {
 function buildProjectActions(proj) {
   if (!proj) return null;
   const actions = [
-    { icon: '🚀', label: 'Open Demo', action: `demo:${proj.live}` },
+    { icon: '', label: 'Open Demo', action: `demo:${proj.live}` },
   ];
-  if (proj.repo) actions.push({ icon: '⌥', label: 'GitHub', action: `github:${proj.repo}` });
-  actions.push({ icon: '🏗️', label: `Architecture of ${proj.name}`, action: `ask:Architecture of ${proj.name}` });
+  if (proj.repo) actions.push({ icon: '', label: 'GitHub', action: `github:${proj.repo}` });
+  actions.push({ icon: '', label: `Architecture of ${proj.name}`, action: `ask:Architecture of ${proj.name}` });
   return actions;
 }
 
@@ -442,9 +442,12 @@ function startThinkingSteps(body) {
 /* ============================================================
    INIT
    ============================================================ */
-export function initAssistant() {
+export function initAssistant(options = {}) {
   const fab = d.getElementById('fab');
+  const fabDock = fab && fab.closest('.fab-dock');
+  const fabNote = d.getElementById('fabNote');
   const navBtn = d.getElementById('navAssistant');
+  const mobileBtn = d.getElementById('mobileAssistant');
   const footBtn = d.getElementById('footerAssistant');
   const panel = d.getElementById('assistant');
   const closeBtn = d.getElementById('assistantClose');
@@ -455,7 +458,8 @@ export function initAssistant() {
   const profileSlot = d.getElementById('assistantProfileSlot');
   const liveRegion = d.getElementById('assistantLive');
 
-  if (!panel || !body) return;
+  if (!panel || !body) return null;
+  if (panel.dataset.ready === 'true') return window.__sriiverseAssistant || null;
 
   // Init workspace state manager
   Workspace.init(panel);
@@ -464,23 +468,37 @@ export function initAssistant() {
   body.setAttribute('tabindex', '-1');
 
   /* ---------- open / close ---------- */
+  const hideGreeting = () => {
+    if (typeof options.hideGreeting === 'function') options.hideGreeting();
+    else if (fabNote) {
+      fabNote.hidden = true;
+      fabNote.replaceChildren();
+    }
+  };
+
   const open = () => {
     panel.classList.add('is-open');
     panel.setAttribute('aria-hidden', 'false');
     fab && fab.classList.add('is-hidden');
+    fabDock && fabDock.classList.add('is-hidden');
+    hideGreeting();
     setTimeout(() => input && input.focus(), 350);
   };
   const close = () => {
     panel.classList.remove('is-open');
     panel.setAttribute('aria-hidden', 'true');
     fab && fab.classList.remove('is-hidden');
+    fabDock && fabDock.classList.remove('is-hidden');
     Workspace.exitFocus();
   };
 
   fab && fab.addEventListener('click', open);
+  fabNote && fabNote.addEventListener('click', open);
   navBtn && navBtn.addEventListener('click', open);
+  mobileBtn && mobileBtn.addEventListener('click', open);
   footBtn && footBtn.addEventListener('click', open);
   closeBtn && closeBtn.addEventListener('click', close);
+  panel.dataset.ready = 'true';
 
   // The panel is position:fixed and sized from the layout viewport. On iOS
   // the keyboard shrinks the visual viewport instead, so lift the panel
@@ -519,7 +537,7 @@ export function initAssistant() {
   /* ---------- initial chips ---------- */
   const renderChips = (items) => {
     chips.innerHTML = items.map((c) =>
-      `<button type="button" class="assistant__chip" data-cursor="link">${c}</button>`
+      `<button type="button" class="assistant__chip" data-cursor="link">${String(c).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</button>`
     ).join('');
   };
   renderChips(ASSISTANT_CHIPS);
@@ -574,8 +592,8 @@ export function initAssistant() {
     const cmdBtn = e.target.closest('.ai-cmd-btn');
     if (cmdBtn) {
       const action = cmdBtn.dataset.action;
-      if (action?.startsWith('demo:')) window.open(action.slice(5), '_blank', 'noopener');
-      else if (action?.startsWith('github:')) window.open(action.slice(7), '_blank', 'noopener');
+      if (action?.startsWith('demo:')) openSafe(action.slice(5));
+      else if (action?.startsWith('github:')) openSafe(action.slice(7));
       else if (action?.startsWith('ask:')) ask(action.slice(4));
     }
   });
@@ -596,9 +614,15 @@ export function initAssistant() {
   /* ============================================================
      THE 12-STEP PIPELINE
      ============================================================ */
+  const MAX_ASK_CHARS = 2000;
+  let lastAskAt = 0;
+
   async function ask(rawText) {
-    const userText = (rawText || '').trim();
+    const userText = String(rawText || '').trim().slice(0, MAX_ASK_CHARS);
     if (!userText) return;
+    const now = Date.now();
+    if (now - lastAskAt < 250) return;
+    lastAskAt = now;
 
     // Hide chips after first interaction
     chips.style.display = 'none';
@@ -656,45 +680,18 @@ export function initAssistant() {
     // Section 3.1) BEFORE retrieval runs, so knowledge SUPPORTS the answer
     // instead of a keyword-scoring race deciding it. Renamed from
     // analyzeStrategy() per Section 8.2's migration contract.
-    const questionFrame = buildQuestionFrame(query, { intent, focusProject, memory, awareness });
-
-    // --- 5b. ENTITY RESOLUTION ---
-    // Stage 3 of docs/REASONING_ENGINE_SPEC.md, orchestrated from the live
-    // request path for the first time in this phase (Phase 1 built
-    // entities.js's resolveEntities() but deliberately left it uncalled
-    // here — see docs/PHASE_1_VALIDATION.md Section 3's "not yet visible
-    // end-to-end" caveat). Stage 4 ("Conversation Context" / discourse
-    // focus-entity carryover) is explicitly out of scope for this phase —
-    // resolveEntities() reads only the current turn's own text.
-    const resolvedEntities = resolveEntities(query);
-
-    // --- 6. EVIDENCE SELECTION ---
-    // Stage 5 of docs/REASONING_ENGINE_SPEC.md: scopes retrieval by
-    // `questionFrame.questionType` BEFORE the provider decides how to
-    // route the response, instead of the keyword-similarity race across
-    // the entire knowledge base deciding it by accident (Cluster E).
-    const evidence = knowledge.buildEvidenceSet(query, questionFrame, resolvedEntities.entities);
-
-    // --- 6b. CONFIDENCE ---
-    // Stage 6 of docs/REASONING_ENGINE_SPEC.md Section 3.5/§1: a pure
-    // assessment over Stage 5's `evidence` and Stage 3's `resolvedEntities`
-    // — no retrieval, no routing change, no response text, no evidence
-    // mutation. Stage 7 (Response Planning) and Stage 8 (Response
-    // Composition) remain out of scope for this phase, so — exactly like
-    // `entities`/`evidence` before it — `confidence` is threaded onto `ctx`
-    // below purely as additive, already-computed data; `providers.js` does
-    // not read it to change what it renders (see docs/PHASE_4_VALIDATION.md).
-    const confidence = assessConfidence(evidence, resolvedEntities.entities);
-
-    // --- 6c. RESPONSE PLANNING ---
-    // Stage 7 of docs/REASONING_ENGINE_SPEC.md §3.6/§4.2: decides which
-    // ResponseBlocks answer this turn, in what order, purely as structured
-    // data — no markdown, no DOM, no provider call. Threaded onto `ctx`
-    // below exactly like `entities`/`evidence`/`confidence` before it, but
-    // per this phase's explicit instruction `providers.js` does not read
-    // `ctx.plan` yet (Stage 8/Response Composition is not implemented) —
-    // confirmed inert by direct test in docs/PHASE_5_VALIDATION.md.
-    const plan = buildResponsePlan(questionFrame, resolvedEntities, evidence, confidence);
+    // Stages 5–7 live in assistant/engine.js so the page and the extracted
+    // core run the same sequence. Provider selection stays here: getProvider()
+    // still honors window.SRIIVERSE_AI_CONFIG and the remote providers.
+    const pipeline = buildPipelineContext(query, {
+      memory,
+      intent,
+      focusProject,
+      awareness,
+      awarenessContext,
+      visitorProfile: visitorProfile.toJSON?.() || {},
+    });
+    const questionFrame = pipeline.questionFrame;
 
     // --- 7. MEMORY happens inside the provider ---
     think.update('knowledge');
@@ -719,18 +716,7 @@ export function initAssistant() {
     const provider = getProvider();
     let response;
     try {
-      response = await provider.generate(query, {
-        memory,
-        intent,
-        questionFrame,
-        entities: resolvedEntities,
-        evidence,
-        confidence,
-        plan,
-        focusProject,
-        awarenessContext,
-        visitorProfile: visitorProfile.toJSON?.() || {},
-      });
+      response = await provider.generate(query, pipeline);
     } catch (e) {
       response = {
         text: `I encountered an issue generating that response. (${e.message}) Try rephrasing your question.`,
@@ -751,7 +737,7 @@ export function initAssistant() {
     );
     const decision = isPureAction ? decideTool(query, knowledge) : null;
     if (decision) {
-      toolResult = runTool(decision);
+      toolResult = await runTool(decision);
     }
 
     // done thinking
@@ -835,6 +821,9 @@ export function initAssistant() {
 
   /* ---------- expose global handle ---------- */
   window.SRIIVERSE_AI = { ask, memory, knowledge, awareness, workspace: Workspace };
+  const api = { open, close };
+  window.__sriiverseAssistant = api;
+  return api;
 }
 
 function tick(ms = 60) { return new Promise((r) => setTimeout(r, ms)); }

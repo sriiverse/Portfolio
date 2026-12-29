@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://sriiverseai.dev/sitemap.xml
+# The production build writes the Sitemap line from SITE_ORIGIN.

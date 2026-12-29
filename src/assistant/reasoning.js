@@ -224,6 +224,7 @@ const CROSS_LENS_FACETS = {
   architecture: { queryforge: ['qf-architecture'], placementpro: ['pp-architecture'], reporadar: ['rr-architecture'] },
   input: { queryforge: ['qf-user-flow', 'qf-dataflow-generator'], placementpro: ['pp-skill-gap'], reporadar: ['rr-ingestion', 'rr-github'] },
   storage: { queryforge: ['qf-limitations', 'qf-architecture'], placementpro: ['pp-database'], reporadar: ['rr-data-flow', 'rr-caching'] },
+  database: { queryforge: ['qf-limitations'], placementpro: ['pp-database'], reporadar: ['rr-data-flow'] },
   sql: { queryforge: ['qf-purpose', 'qf-dataflow-generator'], placementpro: ['pp-database'], reporadar: ['rr-purpose'] },
   github: { queryforge: ['qf-purpose'], placementpro: ['pp-purpose'], reporadar: ['rr-purpose', 'rr-ingestion'] },
   skill: { queryforge: ['qf-purpose'], placementpro: ['pp-skill-gap', 'pp-ai-model'], reporadar: ['rr-purpose'] },
@@ -263,12 +264,34 @@ function boundCrossProjectIds(ctx) {
 }
 
 /**
+ * "Does QueryForgeAI use that same database?" names one project and points
+ * at the database of a different project already in focus. An unbound
+ * pointer, the same project, or an open comparison does not invent a pair.
+ */
+function sameDatabaseComparison(query, ctx) {
+  const t = String(query || '');
+  if (!/\b(?:that|the) same database\b/i.test(t)) return null;
+  const named = namedCrossProjectIds(t);
+  if (named.length !== 1) return null;
+  if (boundCrossProjectIds(ctx).length >= 2) return null;
+  const prior = ctx?.memory?.lastProject || ctx?.memory?.lastCommitment?.projectId || null;
+  if (!prior || prior === named[0] || !CROSS_PROJECT_CATALOG.some((project) => project.id === prior)) return null;
+  return {
+    ids: [prior, named[0]],
+    lens: 'database',
+    priorLens: ctx?.memory?.lastCommitment?.lens || null,
+  };
+}
+
+/**
  * Cross-project scope only. Generic words (model, API, architecture, AI, backend)
  * do not activate this by themselves, and a single named project stays on its facet path.
  */
 function resolveCrossProjectQuestion(query, ctx = {}) {
   const t = String(query || '').toLowerCase().trim();
   if (!t) return null;
+  const sameDatabase = sameDatabaseComparison(query, ctx);
+  if (sameDatabase) return sameDatabase;
   const named = namedCrossProjectIds(t);
   const fromEntities = entityProjectIds(ctx);
   const bound = boundCrossProjectIds(ctx);
@@ -538,12 +561,70 @@ function displaySubject(subject) {
   return subject;
 }
 
+function isDatabaseTechnologySubject(subject) {
+  return /^(?:postgres|postgresql|sqlite|mongodb|mongo|mysql)$/i.test(String(subject || '').trim());
+}
+
+function asksNamedDatabaseEngine(query) {
+  return /\b(?:postgres(?:ql)?|sqlite|mysql|mongodb|mongo)\b/i.test(String(query || ''));
+}
+
+/**
+ * QueryForgeAI's limitation record mixes database facts with auth,
+ * validation, and simulated EXPLAIN. A database comparison keeps the
+ * connection and history clauses. The generator dialect sentence is added
+ * only when the question names an engine.
+ */
+function queryForgeDatabaseComparisonSentences(query) {
+  const sentences = [
+    'No live database connection.',
+    'History is in-memory.',
+  ];
+  if (!asksNamedDatabaseEngine(query)) return sentences;
+  const flow = QUERYFORGE_FACETS.find((facet) => facet.id === 'qf-user-flow');
+  const dialect = facetSentences(flow?.text).find((sentence) => /dialect \(postgresql, mysql, sqlite, or mongodb\)/i.test(sentence));
+  if (dialect) sentences.push(dialect);
+  return sentences;
+}
+
+function isDatabaseComparisonLens(lens, query) {
+  if (lens === 'database') return true;
+  return lens === 'storage' && /\bdatabases?\b/i.test(String(query || ''));
+}
+
+/** The facet the single-project database question already uses, in full. */
+function databaseRecordSentences(projectId) {
+  const focus = ASPECT_FOCUS[projectId]?.database;
+  const facet = facetsForProject(projectId).find((item) => item.id === focus);
+  if (!facet || facet.confidence !== 'documented') return [];
+  if (facet.depth === 'overview' || facet.depth === 'unknown') return [];
+  return facetSentences(facet.text);
+}
+
+/**
+ * A database comparison starts from the database facet, then keeps any
+ * other documented sentence that names the technology. QueryForgeAI uses
+ * the connection and history clauses instead of the whole limitation paragraph.
+ */
+function comparisonEvidenceSentences(projectId, classification) {
+  if (classification?.concept) return conceptFacetSentences(projectId, classification.concept);
+  const subject = classification?.subject || '';
+  if (projectId === 'queryforge' && isDatabaseTechnologySubject(subject)) {
+    return queryForgeDatabaseComparisonSentences(subject);
+  }
+  const matched = subjectEvidenceSentences(projectId, subject);
+  if (!isDatabaseTechnologySubject(subject)) return matched;
+  const merged = [];
+  for (const sentence of [...databaseRecordSentences(projectId), ...matched]) {
+    if (sentence && !merged.includes(sentence)) merged.push(sentence);
+  }
+  return merged;
+}
+
 function speakComparisonSubject(classification) {
   const ids = classification?.projectIds || [];
   const subject = displaySubject(classification?.subject || 'that');
-  const evidence = Object.fromEntries(ids.map((id) => [id, classification?.concept
-    ? conceptFacetSentences(id, classification.concept)
-    : subjectEvidenceSentences(id, classification?.subject || '')]));
+  const evidence = Object.fromEntries(ids.map((id) => [id, comparisonEvidenceSentences(id, classification)]));
   const covered = ids.filter((id) => evidence[id].length);
   const missing = ids.filter((id) => !evidence[id].length);
   const still = classification?.elaborate ? 'still ' : '';
@@ -635,6 +716,19 @@ export function isIncidentalProjectMention(query) {
   if (/\bvs\.?\b/i.test(t)) return false;
   if (/\btell me about\b/i.test(t)) return false;
   return true;
+}
+
+/** "The other one" after a single project. A comparison set is not this case. */
+function asksForTheOtherOne(query) {
+  const t = String(query || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return t === 'the other one' || t === 'what about the other one';
+}
+
+function routeOtherProjectClarification(query, ctx) {
+  if (!asksForTheOtherOne(query)) return null;
+  if (boundCrossProjectIds(ctx).length >= 2) return null;
+  if (!singleBoundProject(ctx)) return null;
+  return { strategy: 'Summarize', task: 'context_clarify', releaseProject: true };
 }
 
 /** A pointer the current turn cannot resolve to a named project. */
@@ -1558,7 +1652,14 @@ function facetParagraphs(ids, lens, query) {
     const project = CROSS_PROJECT_CATALOG.find((p) => p.id === id);
     if (!project) continue;
     const texts = (map[id] || [])
-      .map((fid) => project.facets.find((f) => f.id === fid)?.text)
+      .map((fid) => {
+        const text = project.facets.find((facet) => facet.id === fid)?.text;
+        if (!text) return '';
+        if (id === 'queryforge' && fid === 'qf-limitations' && isDatabaseComparisonLens(lens, query)) {
+          return queryForgeDatabaseComparisonSentences(query).join(' ');
+        }
+        return text;
+      })
       .filter(Boolean)
       .map((text) => omitUnaskedPortfolioDiscrepancy(text, query))
       .filter(Boolean);
@@ -1853,6 +1954,11 @@ export function classifyReasoningStrategy(query, ctx = {}) {
         concept: crossFollow.concept || null,
       };
     }
+  }
+
+  {
+    const otherProject = routeOtherProjectClarification(query, ctx);
+    if (otherProject) return otherProject;
   }
 
   // A pending project is still unresolved. A short how, or "what about
@@ -2432,7 +2538,8 @@ export function classifyReasoningStrategy(query, ctx = {}) {
   }
 
   // Engineering-detail without a facet, or a specific property the records do not cover.
-  if (isEngineeringDetailQuery(t) || isSpecificUndocumentedProjectAsk(t) || isUnsupportedTechnologyAsk(t)) {
+  // Project revenue is not personal compensation and is not in the facets.
+  if (isEngineeringDetailQuery(t) || isSpecificUndocumentedProjectAsk(t) || isUnsupportedTechnologyAsk(t) || isNamedProjectCompensationAsk(t)) {
     return { strategy: 'Summarize', task: 'undocumented_detail' };
   }
 
@@ -2596,6 +2703,11 @@ export function isEngineeringDetailQuery(query) {
  * "What is QueryForgeAI's <specific property>?" names one project and a
  * property the facet records did not match. It is not a product overview.
  */
+function isNamedProjectCompensationAsk(query) {
+  if (namedCrossProjectIds(query).length !== 1) return false;
+  return /\b(?:salary|compensation|pay expectation)\b/i.test(String(query || ''));
+}
+
 function isSpecificUndocumentedProjectAsk(query) {
   const t = String(query || '').toLowerCase().trim();
   if (!t || namedCrossProjectIds(t).length !== 1) return false;

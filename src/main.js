@@ -1,85 +1,69 @@
 /**
- * main.js — SRIIVERSEAI entry point.
- * Wires the loader, 3D scene, core systems, sections, and assistant.
+ * main.js — SRIIVERSEAI Workbench entry.
  */
-import { initScene } from './scene.js';
-import {
-  initLoader, initLenis, initCursor, initReveals, initNav,
-  initHeroIntro, initClock, initStats, initParallax, initArchInteraction,
-} from './core.js';
-import { buildAll } from './sections.js';
-import { initAssistant } from './assistant.js';
-import { triggerResumeDownload } from './assistant/tools.js';
-import { logWarn } from './log.js';
-
-const w = window;
-
-/* ---------- Wait for GSAP/Lenis libs (deferred) ---------- */
-function whenReady(cb) {
-  // libs are deferred; poll until present
-  const start = performance.now();
-  (function poll() {
-    if (w.gsap != null) {
-      cb();
-    } else if (performance.now() - start < 8000) {
-      setTimeout(poll, 50);
-    } else {
-      // proceed without GSAP — core still works
-      cb();
-    }
-  })();
-}
+import { initLenis, initNav } from './core.js';
+import { scrollToId } from './scroll.js';
+import { buildAll, mountProjectPlates } from './sections.js';
+import { initWorkbench } from './workbench/index.js';
+import { initFabChrome } from './fab.js';
 
 function boot() {
-  // 1. 3D scene (background canvas)
-  const canvas = document.getElementById('scene');
-  if (canvas) {
-    try { initScene(canvas); } catch (e) { logWarn('scene', 'Scene init failed', e); }
-  }
-
-  // 2. Sections from content
   buildAll();
-
-  // 3. Core systems (no deps)
-  initLoader();
-  initCursor();
-  initReveals();
+  const book = initWorkbench();
+  document.addEventListener('workbench:ready', () => {
+    if (book && book.isReady()) mountProjectPlates(book.getImages());
+  });
   initNav();
-  initArchInteraction();
-  initClock();
-  initAssistant();
-  // init smooth scroll + expose globally so AI tools can use it
+  const chrome = initFabChrome();
   const lenis = initLenis();
   if (lenis) window.__lenis = lenis;
 
-  // year
   const y = document.getElementById('year');
   if (y) y.textContent = new Date().getFullYear();
 
-  // résumé buttons → same canonical download flow the AI assistant's
-  // "download resume" chat tool uses (src/assistant/tools.js)
-  const resumeHandler = (e) => {
-    const url = e.currentTarget.getAttribute('href');
-    if (!url || url === '#' || url.endsWith('#')) {
-      e.preventDefault();
-      triggerResumeDownload();
-    }
+  const hero = document.getElementById('hero');
+  const syncDesk = () => {
+    const atDesk = hero ? hero.getBoundingClientRect().bottom > 80 : false;
+    document.body.classList.toggle('at-desk', atDesk);
   };
-  document.querySelectorAll('#resumeBtn, #resumeBtn2').forEach((b) => b.addEventListener('click', resumeHandler));
+  syncDesk();
+  window.addEventListener('scroll', syncDesk, { passive: true });
 
-  // 4. GSAP-dependent features
-  whenReady(() => {
-    const gsap = w.gsap;
-    let ScrollTrigger = null;
-    if (gsap && w.ScrollTrigger) {
-      ScrollTrigger = w.ScrollTrigger;
-      gsap.registerPlugin(ScrollTrigger);
+  const hash = location.hash.slice(1);
+  if (hash && document.getElementById(hash)) {
+    requestAnimationFrame(() => scrollToId(hash, { immediate: true, offset: -72 }));
+  }
+
+  let assistantApi = null;
+  let loading = null;
+  const loadAssistant = () => {
+    if (!loading) {
+      loading = import('./assistant.js').then((mod) => {
+        assistantApi = mod.initAssistant({ hideGreeting: chrome.hideGreeting });
+        return assistantApi;
+      });
     }
-    initHeroIntro(gsap);
-    initStats(gsap, ScrollTrigger);
-    initParallax(gsap, ScrollTrigger);
-    if (ScrollTrigger) setTimeout(() => ScrollTrigger.refresh(), 400);
+    return loading;
+  };
+
+  const openWhenReady = async (event) => {
+    if (assistantApi) return;
+    event.preventDefault();
+    const api = await loadAssistant();
+    api && api.open();
+  };
+
+  ['fab', 'fabNote', 'footerAssistant'].forEach((id) => {
+    const el = document.getElementById(id);
+    el && el.addEventListener('click', openWhenReady);
   });
+
+  const scheduleAssistant = () => {
+    const idle = window.requestIdleCallback || ((cb) => window.setTimeout(cb, 1));
+    idle(() => { loadAssistant(); }, { timeout: 6000 });
+  };
+  window.addEventListener('load', scheduleAssistant, { once: true });
+  window.setTimeout(() => { loadAssistant(); }, 8000);
 }
 
 if (document.readyState === 'loading') {

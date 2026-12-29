@@ -1,0 +1,23 @@
+/* Crawlable project and error pages. Homepage Workbench styles stay in desk.css. */
+:root {
+  --bg: #13110f;
+  --ink: #eee9df;
+  --dim: #c9bfb0;
+  --sheet: #fff0d5;
+  --sheet-ink: #221e18;
+  --accent: #e84c0c;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 Arial, sans-serif; }
+a { color: inherit; }
+.skip-link { position: absolute; left: 16px; top: -48px; padding: 8px 12px; background: var(--sheet); color: var(--sheet-ink); }
+.skip-link:focus { top: 12px; }
+.page { max-width: 760px; margin: 0 auto; padding: 48px 24px 80px; }
+.page header { margin-bottom: 28px; }
+.page .kicker { color: var(--dim); font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.08em; }
+.page h1 { margin: 8px 0 12px; font-size: 32px; }
+.page article { background: var(--sheet); color: var(--sheet-ink); padding: 24px; }
+.page img { display: block; width: 100%; height: auto; margin: 0 0 20px; }
+.page ul { padding-left: 1.2em; }
+.page nav { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 20px; }
+.page a:focus-visible { outline: 3px solid #ffa55b; outline-offset: 3px; }

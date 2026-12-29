@@ -1,0 +1,12 @@
+{
+  "name": "sriiverseai-brain-api",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test test/*.test.mjs"
+  }
+}
